@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
+import com.example.khuraak.ui.log.AddFoodScreen
 import com.example.khuraak.ui.onboarding.OnboardingScreen
 import com.example.khuraak.ui.targets.TargetsScreen
 import com.example.khuraak.ui.theme.KhuraakTheme
+import com.example.khuraak.ui.today.TodayScreen
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -23,6 +25,8 @@ class MainActivity : ComponentActivity() {
             KhuraakTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     val content = Modifier.padding(innerPadding)
+                    val profile = vm.profile
+                    val targets = vm.targets
                     when (val s = vm.screen) {
                         is Screen.Onboarding -> OnboardingScreen(
                             state = s.state,
@@ -30,14 +34,44 @@ class MainActivity : ComponentActivity() {
                             onExit = if (s.editing) vm::cancelEdit else null,
                             modifier = content,
                         )
-                        is Screen.Targets -> TargetsScreen(
-                            profile = s.profile,
-                            onEdit = { vm.editProfile(s.profile) },
+                        Screen.Today -> if (targets != null) {
+                            TodayScreen(
+                            date = vm.date,
+                            targets = targets,
+                            eaten = vm.eaten,
+                            entries = vm.entries,
+                            proteinIdeas = vm.proteinSuggestions(),
+                            onAdd = vm::openAddFood,
+                            onRemove = vm::removeEntry,
+                            onTargets = vm::showTargets,
                             modifier = content,
                         )
+                        }
+                        is Screen.AddFood -> AddFoodScreen(
+                            slot = s.slot,
+                            search = vm::dishesFor,
+                            recentIds = vm.recentIds(),
+                            gramsFor = vm::gramsFor,
+                            onAdd = { dish, qty, unit, grams, oil -> vm.addEntry(s.slot, dish, qty, unit, grams, oil) },
+                            onBack = vm::showToday,
+                            modifier = content,
+                        )
+                        Screen.Targets -> if (profile != null) {
+                            TargetsScreen(
+                            profile = profile,
+                            onEdit = vm::editProfile,
+                            onBack = vm::showToday,
+                            modifier = content,
+                        )
+                        }
                     }
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.refreshDay()   // opening the app on a new day shows a fresh log
     }
 }

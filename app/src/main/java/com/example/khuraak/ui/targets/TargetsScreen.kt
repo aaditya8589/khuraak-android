@@ -13,7 +13,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -28,7 +30,13 @@ import com.example.khuraak.domain.UserProfile
 import kotlin.math.abs
 
 @Composable
-fun TargetsScreen(profile: UserProfile, onEdit: () -> Unit, modifier: Modifier = Modifier) {
+fun TargetsScreen(
+    profile: UserProfile,
+    onEdit: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BackHandler(onBack = onBack)
     val t = remember(profile) { TargetCalculator.compute(profile) }
     val colors = MaterialTheme.colorScheme
     val weekly = "%.1f".format(abs(t.weeklyChangeKg))
@@ -37,6 +45,7 @@ fun TargetsScreen(profile: UserProfile, onEdit: () -> Unit, modifier: Modifier =
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        TextButton(onClick = onBack) { Text("‹ Today") }
         Text("Your daily targets", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
 
         // Hero: calories
