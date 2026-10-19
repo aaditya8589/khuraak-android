@@ -2,10 +2,16 @@ package com.example.khuraak.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
-
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+// Haldi (turmeric), deep saffron and curry-leaf green on a warm off-white.
+val Saffron = Color(0xFFB4530A)
+val SaffronLight = Color(0xFFF6A35B)
+val Haldi = Color(0xFFF2B705)
+val CurryLeaf = Color(0xFF2F6B3B)
+val CurryLeafLight = Color(0xFF8CC79A)
+val Paper = Color(0xFFFBF7F1)
+val PaperDark = Color(0xFF17130F)
+val Ink = Color(0xFF231C15)
+val InkLight = Color(0xFFF1E9DF)
+val CardLight = Color(0xFFF3ECE2)
+val CardDark = Color(0xFF2A231C)
+val Warning = Color(0xFF9A3412)
