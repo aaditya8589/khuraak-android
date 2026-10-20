@@ -213,6 +213,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.WeekReport(weekStart, fromToday)
     }
 
+    // ---------- voice logging ----------
+
+    fun parseVoice(heard: List<String>): com.example.khuraak.domain.VoiceResult? =
+        com.example.khuraak.domain.VoiceParser.best(heard, dishesFor(""), logStore.recentDishIds())
+
+    fun addVoiceItems(slot: MealSlot, items: List<com.example.khuraak.domain.VoiceItem>) {
+        addItems(slot, items.map { v ->
+            val grams = v.grams ?: gramsFor(v.dish, v.quantity)
+            com.example.khuraak.domain.MealItem(
+                v.dish.id, v.dish.name, if (v.grams != null) grams else v.quantity,
+                if (v.grams != null) "g" else v.dish.unit, grams, OilLevel.NORMAL,
+                Portion.nutrients(v.dish, grams, OilLevel.NORMAL),
+            )
+        })
+        screen = Screen.Today
+    }
+
     // ---------- repeat meals ----------
 
     fun copyYesterday(slot: MealSlot) = addItems(slot, Repeat.toItems(yesterday.filter { it.slot == slot }))

@@ -105,6 +105,8 @@ class MainActivity : ComponentActivity() {
                             savedMeals = vm.savedMeals,
                             onAddMeal = { meal -> vm.addSavedMeal(s.slot, meal) },
                             onDeleteMeal = vm::deleteMeal,
+                            parseVoice = vm::parseVoice,
+                            onAddVoice = { items -> vm.addVoiceItems(s.slot, items) },
                             modifier = content,
                         )
 

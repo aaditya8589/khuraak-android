@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import com.example.khuraak.ui.scan.scanProductBarcode
 import com.example.khuraak.domain.Dish
 import com.example.khuraak.domain.SavedMeal
+import com.example.khuraak.domain.VoiceItem
+import com.example.khuraak.domain.VoiceResult
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.khuraak.domain.MealSlot
 import com.example.khuraak.domain.OilLevel
@@ -56,6 +58,8 @@ fun AddFoodScreen(
     savedMeals: List<SavedMeal>,
     onAddMeal: (SavedMeal) -> Unit,
     onDeleteMeal: (String) -> Unit,
+    parseVoice: (List<String>) -> VoiceResult?,
+    onAddVoice: (List<VoiceItem>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
@@ -65,6 +69,11 @@ fun AddFoodScreen(
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     var scanError by remember { mutableStateOf<String?>(null) }
+    var voice by remember { mutableStateOf<VoiceResult?>(null) }
+    val listen = rememberVoiceInput(
+        onHeard = { heard -> scanError = null; voice = parseVoice(heard) },
+        onError = { scanError = it },
+    )
 
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -81,10 +90,16 @@ fun AddFoodScreen(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(
-            onClick = { scanError = null; scanProductBarcode(context, onScanned) { scanError = it } },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-        ) { Text("Scan a packet barcode") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { scanError = null; listen() },
+                modifier = Modifier.weight(1f).height(48.dp),
+            ) { Text("🎤 Say it") }
+            OutlinedButton(
+                onClick = { scanError = null; scanProductBarcode(context, onScanned) { scanError = it } },
+                modifier = Modifier.weight(1f).height(48.dp),
+            ) { Text("Scan barcode") }
+        }
         scanError?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error, modifier = Modifier.padding(top = 4.dp))
         }
@@ -147,6 +162,16 @@ fun AddFoodScreen(
                 }
             }
         }
+    }
+
+    voice?.let { r ->
+        VoiceConfirmDialog(
+            result = r,
+            gramsFor = gramsFor,
+            onAdd = { items -> voice = null; onAddVoice(items) },
+            onRetry = { voice = null; listen() },
+            onDismiss = { voice = null },
+        )
     }
 
     picked?.let { dish ->
