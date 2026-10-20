@@ -1,0 +1,96 @@
+package com.example.khuraak.data
+
+import com.example.khuraak.domain.LogEntry
+import com.example.khuraak.domain.SyncMapping
+import com.example.khuraak.domain.UserProfile
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.time.LocalDate
+import java.time.OffsetDateTime
+
+/**
+ * Local-first sync. The phone is always the source of truth for what you just
+ * did; days with changes are queued and uploaded when online. Blocking calls:
+ * run on a background thread.
+ */
+class SyncManager(private val api: SupabaseApi, private val logs: LogStore) {
+
+    val signedIn: Boolean get() = api.session != null
+
+    fun pushProfile(p: UserProfile) {
+        val s = api.session ?: return
+        val today = LocalDate.now()
+        api.upsert("users", arrayOf(SyncMapping.profileRow(p, s.userId, today)), "id")
+        api.upsert("weights", arrayOf(SyncMapping.weightRow(p, today)), "user_id,date")
+        p.katori?.let { api.upsert("user_utensils", arrayOf(SyncMapping.katoriRow(it)), "user_id,unit") }
+    }
+
+    /** Profile saved on the server, or null for a brand-new account. */
+    fun pullProfile(): UserProfile? {
+        if (api.session == null) return null
+        val user = api.select("users", "select=*&limit=1").firstRow() ?: return null
+        val weight = api.select("weights", "select=weight_kg&order=date.desc&limit=1").firstRow()
+            ?.get("weight_kg")?.let { (it as Number).toDouble() }
+        val katori = api.select("user_utensils", "select=volume_ml&unit=eq.katori&limit=1").firstRow()
+            ?.get("volume_ml")?.let { (it as Number).toInt() }
+        return SyncMapping.profileFrom(user, weight, katori, LocalDate.now())
+    }
+
+    /** Upload every queued day. Returns true when nothing is left to send. */
+    fun pushPending(): Boolean {
+        if (api.session == null) return false
+        for (date in logs.dirtyDays()) {
+            val entries = logs.load(date)
+            if (entries.isNotEmpty()) {
+                api.upsert("meal_logs", arrayOf(*entries.map { row(it, date) }.toTypedArray()), "client_id")
+            }
+            val deleted = logs.deletedEntries(date)
+            if (deleted.isNotEmpty()) {
+                // Re-send the removed entries with deleted_at set (a soft delete other devices will see).
+                val now = OffsetDateTime.now().toString()
+                api.upsert("meal_logs",
+                    arrayOf(*deleted.map { row(it, date) + ("deleted_at" to now) }.toTypedArray()), "client_id")
+                logs.clearDeleted(date)
+            }
+            logs.clearDirty(date)
+        }
+        return logs.dirtyDays().isEmpty()
+    }
+
+    /** Download a day and merge it into the phone's log (entries added on another device appear). */
+    fun pullDay(date: LocalDate): List<LogEntry> {
+        val rows = api.select("meal_logs", "select=*&log_date=eq.$date")
+        val removedHere = logs.deletedEntries(date).map { it.id }.toSet()   // not uploaded yet
+        val remote = (0 until rows.length()).map { rows.getJSONObject(it).toMap() }
+            .filter { it["client_id"] !in removedHere }
+        val merged = SyncMapping.merge(logs.load(date), remote)
+        logs.save(date, merged)
+        return merged
+    }
+
+    /** After signing in: queue everything on this phone for upload. */
+    fun queueAllLocalDays() = logs.allDays().forEach { logs.markDirty(it) }
+
+    fun trySync(work: () -> Unit): String? = try {
+        work(); null
+    } catch (e: ApiException) {
+        e.message
+    } catch (e: IOException) {
+        "Offline. Changes will upload when you're back online."
+    }
+
+    private fun row(e: LogEntry, date: LocalDate): Map<String, Any?> =
+        SyncMapping.entryRow(e, date, date.atTime(12, 0).atOffset(OffsetDateTime.now().offset).toString())
+
+    private fun arrayOf(vararg rows: Map<String, Any?>): JSONArray =
+        JSONArray().apply { rows.forEach { put(it.toJson()) } }
+
+    private fun Map<String, Any?>.toJson(): JSONObject =
+        JSONObject().also { o -> forEach { (k, v) -> o.put(k, v ?: JSONObject.NULL) } }
+
+    private fun JSONArray.firstRow(): Map<String, Any?>? = if (length() == 0) null else getJSONObject(0).toMap()
+
+    private fun JSONObject.toMap(): Map<String, Any?> =
+        keys().asSequence().associateWith { k -> if (isNull(k)) null else get(k) }
+}

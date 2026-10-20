@@ -34,6 +34,7 @@ fun OnboardingScreen(
     state: OnboardingState,
     onFinished: (UserProfile) -> Unit,
     onExit: (() -> Unit)?,          // non-null when editing an existing profile
+    onSignIn: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     BackHandler(enabled = state.step != Step.WELCOME || onExit != null) {
@@ -46,7 +47,7 @@ fun OnboardingScreen(
     val isLast = state.step == state.steps.last()
 
     when (state.step) {
-        Step.WELCOME -> WelcomeStep(onStart = { state.next() }, modifier = modifier)
+        Step.WELCOME -> WelcomeStep(onStart = { state.next() }, onSignIn = onSignIn, modifier = modifier)
 
         Step.BASICS -> StepScaffold(
             progress = state.progress,
@@ -172,7 +173,7 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun WelcomeStep(onStart: () -> Unit, modifier: Modifier = Modifier) {
+private fun WelcomeStep(onStart: () -> Unit, onSignIn: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 32.dp),
         verticalArrangement = Arrangement.Bottom,
@@ -194,6 +195,7 @@ private fun WelcomeStep(onStart: () -> Unit, modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(14.dp),
         ) { Text("Get started") }
+        TextButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text("I already have an account") }
     }
 }
 

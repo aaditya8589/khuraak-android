@@ -5,9 +5,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.example.khuraak.data.DishRepository
 import com.example.khuraak.data.LogStore
 import com.example.khuraak.data.ProfileStore
+import com.example.khuraak.data.SupabaseApi
+import com.example.khuraak.data.SupabaseConfig
+import com.example.khuraak.data.SyncManager
 import com.example.khuraak.domain.Dish
 import com.example.khuraak.domain.LogEntry
 import com.example.khuraak.domain.MealSlot
@@ -18,6 +22,10 @@ import com.example.khuraak.domain.TargetCalculator
 import com.example.khuraak.domain.Targets
 import com.example.khuraak.domain.UserProfile
 import com.example.khuraak.ui.onboarding.OnboardingState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.time.LocalDate
 import java.util.UUID
 
@@ -27,11 +35,14 @@ sealed interface Screen {
     data object Today : Screen
     data class AddFood(val slot: MealSlot) : Screen
     data object Targets : Screen
+    data object Account : Screen
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val profileStore = ProfileStore(app)
     private val logStore = LogStore(app)
+    private val api = SupabaseApi(app)
+    private val sync = SyncManager(api, logStore)
     val dishes = DishRepository(app)
 
     var profile: UserProfile? by mutableStateOf(profileStore.load())
@@ -44,10 +55,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     val eaten: Nutrients get() = entries.fold(Nutrients()) { acc, e -> acc + e.nutrients }
 
+    private var welcomeState: OnboardingState? = null
     var screen: Screen by mutableStateOf(
         if (profile != null) Screen.Today else Screen.Onboarding(OnboardingState(null), editing = false)
     )
         private set
+
+    // ---------- account state ----------
+    val syncConfigured: Boolean = SupabaseConfig.isConfigured
+    var signedInEmail: String? by mutableStateOf(api.session?.let { it.email ?: "your Google account" })
+        private set
+    val signedIn: Boolean get() = signedInEmail != null
+    var authBusy by mutableStateOf(false)
+        private set
+    var authError: String? by mutableStateOf(null)
+        private set
+    var codeSentTo: String? by mutableStateOf(null)
+        private set
+    var syncError: String? by mutableStateOf(null)
+        private set
+
+    init {
+        syncNow()
+    }
 
     // ---------- navigation ----------
 
@@ -55,6 +85,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         profileStore.save(p)
         profile = p
         screen = if ((screen as? Screen.Onboarding)?.editing == true) Screen.Targets else Screen.Today
+        launchIo { sync.pushProfile(p) }
     }
 
     fun editProfile() {
@@ -66,6 +97,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun showToday() { refreshDay(); screen = Screen.Today }
     fun openAddFood(slot: MealSlot) { screen = Screen.AddFood(slot) }
 
+    fun openAccount() {
+        welcomeState = (screen as? Screen.Onboarding)?.state
+        authError = null
+        screen = Screen.Account
+    }
+
+    fun closeAccount() {
+        screen = when {
+            profile != null -> Screen.Today
+            else -> Screen.Onboarding(welcomeState ?: OnboardingState(null), editing = false)
+        }
+    }
+
     // ---------- food log ----------
 
     /** A new day starts with an empty log, even if the app stayed open overnight. */
@@ -74,6 +118,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (today != date) {
             date = today
             entries = logStore.load(today)
+            syncNow()
         }
     }
 
@@ -88,13 +133,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
         entries = entries + entry
         logStore.save(date, entries)
+        logStore.markDirty(date)
         logStore.markRecent(dish.id)
         screen = Screen.Today
+        syncNow()
     }
 
     fun removeEntry(id: String) {
+        val removed = entries.firstOrNull { it.id == id } ?: return
         entries = entries.filterNot { it.id == id }
         logStore.save(date, entries)
+        logStore.markDeleted(date, removed)
+        syncNow()
     }
 
     /** Dishes the user can eat (diet filter), recently used first. */
@@ -115,5 +165,99 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return picks.mapNotNull { n -> dishes.dishes.firstOrNull { it.name == n } }
             .filter { diet == null || it.allowedFor(diet) }
             .take(2)
+    }
+
+    // ---------- sign-in and sync ----------
+
+    fun signInWithGoogle(idToken: String, rawNonce: String) =
+        signIn { api.signInWithGoogle(idToken, rawNonce) }
+
+    fun sendEmailCode(email: String) {
+        authBusy = true
+        authError = null
+        viewModelScope.launch {
+            val err = withContext(Dispatchers.IO) { errorOf { api.sendEmailCode(email.trim()) } }
+            authBusy = false
+            if (err == null) codeSentTo = email.trim() else authError = err
+        }
+    }
+
+    fun verifyEmailCode(code: String) {
+        val email = codeSentTo ?: return
+        signIn { api.verifyEmailCode(email, code.trim()) }
+    }
+
+    fun changeEmail() { codeSentTo = null; authError = null }
+
+    fun googleSignInFailed(message: String?) { authError = message }
+
+    fun signOut() {
+        launchIo { api.signOut() }
+        signedInEmail = null
+        codeSentTo = null
+    }
+
+    /** Upload queued changes, then download today's log (so other devices' entries appear). */
+    fun syncNow() {
+        if (api.session == null) return
+        viewModelScope.launch {
+            val day = date
+            var merged: List<LogEntry>? = null
+            val err = withContext(Dispatchers.IO) {
+                sync.trySync { sync.pushPending(); merged = sync.pullDay(day) }
+            }
+            merged?.let { if (day == date) entries = it }
+            syncError = err
+            if (api.session == null) signedInEmail = null   // session expired on the server
+        }
+    }
+
+    private fun signIn(call: () -> Unit) {
+        authBusy = true
+        authError = null
+        viewModelScope.launch {
+            val day = date
+            val local = profile
+            var remote: UserProfile? = null
+            var merged: List<LogEntry>? = null
+            val err = withContext(Dispatchers.IO) {
+                errorOf {
+                    call()
+                    remote = sync.pullProfile()
+                    if (local != null) sync.pushProfile(local)   // this phone's latest details win
+                    sync.queueAllLocalDays()
+                    sync.pushPending()
+                    merged = sync.pullDay(day)
+                }
+            }
+            authBusy = false
+            if (err != null && api.session == null) {
+                authError = err
+                return@launch
+            }
+            signedInEmail = api.session?.let { it.email ?: "your Google account" }
+            codeSentTo = null
+            syncError = err
+            val restored = remote
+            if (profile == null && restored != null) {
+                profileStore.save(restored)
+                profile = restored
+            }
+            merged?.let { if (day == date) entries = it }
+            if (profile != null) screen = Screen.Today
+        }
+    }
+
+    private fun launchIo(work: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) { sync.trySync(work) }
+    }
+
+    private fun errorOf(work: () -> Unit): String? = try {
+        work(); null
+    } catch (e: IOException) {
+        e.message?.takeIf { it.isNotBlank() && e is com.example.khuraak.data.ApiException }
+            ?: "Couldn't reach the server. Check your internet and try again."
+    } catch (e: RuntimeException) {
+        e.message ?: "Something went wrong"
     }
 }

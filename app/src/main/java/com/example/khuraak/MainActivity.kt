@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
+import com.example.khuraak.ui.account.AccountScreen
 import com.example.khuraak.ui.log.AddFoodScreen
 import com.example.khuraak.ui.onboarding.OnboardingScreen
 import com.example.khuraak.ui.targets.TargetsScreen
@@ -32,21 +33,26 @@ class MainActivity : ComponentActivity() {
                             state = s.state,
                             onFinished = vm::finishOnboarding,
                             onExit = if (s.editing) vm::cancelEdit else null,
+                            onSignIn = vm::openAccount,
                             modifier = content,
                         )
+
                         Screen.Today -> if (targets != null) {
                             TodayScreen(
-                            date = vm.date,
-                            targets = targets,
-                            eaten = vm.eaten,
-                            entries = vm.entries,
-                            proteinIdeas = vm.proteinSuggestions(),
-                            onAdd = vm::openAddFood,
-                            onRemove = vm::removeEntry,
-                            onTargets = vm::showTargets,
-                            modifier = content,
-                        )
+                                date = vm.date,
+                                targets = targets,
+                                eaten = vm.eaten,
+                                entries = vm.entries,
+                                proteinIdeas = vm.proteinSuggestions(),
+                                onAdd = vm::openAddFood,
+                                onRemove = vm::removeEntry,
+                                onTargets = vm::showTargets,
+                                signedIn = vm.signedIn,
+                                onAccount = vm::openAccount,
+                                modifier = content,
+                            )
                         }
+
                         is Screen.AddFood -> AddFoodScreen(
                             slot = s.slot,
                             search = vm::dishesFor,
@@ -56,14 +62,33 @@ class MainActivity : ComponentActivity() {
                             onBack = vm::showToday,
                             modifier = content,
                         )
+
                         Screen.Targets -> if (profile != null) {
                             TargetsScreen(
-                            profile = profile,
-                            onEdit = vm::editProfile,
-                            onBack = vm::showToday,
+                                profile = profile,
+                                onEdit = vm::editProfile,
+                                onBack = vm::showToday,
+                                modifier = content,
+                            )
+                        }
+
+                        Screen.Account -> AccountScreen(
+                            configured = vm.syncConfigured,
+                            signedInEmail = vm.signedInEmail,
+                            busy = vm.authBusy,
+                            error = vm.authError,
+                            syncError = vm.syncError,
+                            codeSentTo = vm.codeSentTo,
+                            onGoogleToken = vm::signInWithGoogle,
+                            onGoogleError = vm::googleSignInFailed,
+                            onSendCode = vm::sendEmailCode,
+                            onVerifyCode = vm::verifyEmailCode,
+                            onChangeEmail = vm::changeEmail,
+                            onSyncNow = vm::syncNow,
+                            onSignOut = vm::signOut,
+                            onBack = vm::closeAccount,
                             modifier = content,
                         )
-                        }
                     }
                 }
             }
@@ -73,5 +98,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.refreshDay()   // opening the app on a new day shows a fresh log
+        vm.syncNow()
     }
 }

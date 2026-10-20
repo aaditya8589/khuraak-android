@@ -43,6 +43,8 @@ fun TodayScreen(
     onAdd: (MealSlot) -> Unit,
     onRemove: (String) -> Unit,
     onTargets: () -> Unit,
+    signedIn: Boolean,
+    onAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -59,7 +61,21 @@ fun TodayScreen(
                 Text(date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onBackground.copy(alpha = 0.6f))
             }
-            TextButton(onClick = onTargets) { Text("My targets") }
+            TextButton(onClick = onTargets) { Text("Targets") }
+            TextButton(onClick = onAccount) { Text(if (signedIn) "Account" else "Sign in") }
+        }
+
+        if (!signedIn && entries.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(colors.tertiary.copy(alpha = 0.18f)).padding(start = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Your log is only on this phone. Sign in to back it up.",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onBackground,
+                    modifier = Modifier.weight(1f))
+                TextButton(onClick = onAccount) { Text("Back up") }
+            }
         }
 
         // Calories

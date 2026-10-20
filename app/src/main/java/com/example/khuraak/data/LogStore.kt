@@ -39,6 +39,52 @@ class LogStore(context: Context) {
         tmp.renameTo(file(date))
     }
 
+    /** Every day that has a log file, for the first upload after signing in. */
+    fun allDays(): List<LocalDate> =
+        dir.listFiles().orEmpty().mapNotNull { f ->
+            f.name.removeSuffix(".json").takeIf { f.name.endsWith(".json") }
+                ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        }
+
+    // ---------- sync queue: days with changes not yet uploaded ----------
+
+    fun markDirty(date: LocalDate) = editSet("dirty") { it + date.toString() }
+
+    fun dirtyDays(): List<LocalDate> = getSet("dirty").mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    fun clearDirty(date: LocalDate) = editSet("dirty") { it - date.toString() }
+
+    /** Removed entries waiting to be marked deleted on the server. */
+    fun markDeleted(date: LocalDate, entry: LogEntry) {
+        val f = File(dir, "$date.deleted.json")
+        val arr = if (f.exists()) runCatching { JSONArray(f.readText()) }.getOrDefault(JSONArray()) else JSONArray()
+        arr.put(toJson(entry))
+        f.writeText(arr.toString())
+        markDirty(date)
+    }
+
+    fun deletedEntries(date: LocalDate): List<LogEntry> {
+        val f = File(dir, "$date.deleted.json")
+        if (!f.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(f.readText())
+            (0 until arr.length()).map { fromJson(arr.getJSONObject(it)) }
+        }.getOrDefault(emptyList())
+    }
+
+    fun clearDeleted(date: LocalDate) {
+        File(dir, "$date.deleted.json").delete()
+    }
+
+    private fun getSet(key: String): Set<String> =
+        prefs.getString(key, "")!!.split(",").filter { it.isNotBlank() }.toSet()
+
+    private fun editSet(key: String, change: (Set<String>) -> Set<String>) {
+        synchronized(this) {
+            prefs.edit().putString(key, change(getSet(key)).joinToString(",")).apply()
+        }
+    }
+
     /** Most recent dish ids first, for the "Recent" list. */
     fun recentDishIds(): List<String> =
         prefs.getString("recent", "")!!.split(",").filter { it.isNotBlank() }
