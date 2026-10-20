@@ -31,7 +31,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.khuraak.ui.scan.scanProductBarcode
 import com.example.khuraak.domain.Dish
 import com.example.khuraak.domain.MealSlot
 import com.example.khuraak.domain.OilLevel
@@ -48,6 +50,7 @@ fun AddFoodScreen(
     gramsFor: (Dish, Double) -> Double,
     onAdd: (dish: Dish, quantity: Double, unit: String, grams: Double, oil: OilLevel) -> Unit,
     onBack: () -> Unit,
+    onScanned: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
@@ -55,6 +58,8 @@ fun AddFoodScreen(
     var picked by remember { mutableStateOf<Dish?>(null) }
     val results = remember(query) { search(query) }
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    var scanError by remember { mutableStateOf<String?>(null) }
 
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -70,6 +75,14 @@ fun AddFoodScreen(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { scanError = null; scanProductBarcode(context, onScanned) { scanError = it } },
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+        ) { Text("Scan a packet barcode") }
+        scanError?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error, modifier = Modifier.padding(top = 4.dp))
+        }
         Spacer(Modifier.height(8.dp))
         if (results.isEmpty()) {
             Text(

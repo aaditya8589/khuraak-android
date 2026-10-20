@@ -13,6 +13,23 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Khuraak">
+
+        <!-- Download the barcode scanner and label text reader with the app, not on first use -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui,ocr" />
+
+        <!-- Lets the camera app save the label photo into Khuraak's private cache -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/label_photo_paths" />
+        </provider>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

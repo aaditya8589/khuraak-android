@@ -40,7 +40,8 @@ data class Dish(
         return q.isEmpty() || name.lowercase().contains(q) || aliases.any { it.lowercase().contains(q) }
     }
 
-    fun allowedFor(diet: DietType): Boolean = when (diet) {
+    /** Packaged products ("any") are always shown; the user scanned them. */
+    fun allowedFor(diet: DietType): Boolean = this.diet == "any" || when (diet) {
         DietType.VEG, DietType.JAIN -> this.diet == "veg"
         DietType.EGG -> this.diet != "nonveg"
         DietType.NON_VEG -> true

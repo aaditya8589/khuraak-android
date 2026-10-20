@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.khuraak.data.DishRepository
 import com.example.khuraak.data.LogStore
+import com.example.khuraak.data.ProductRepository
 import com.example.khuraak.data.ProfileStore
 import com.example.khuraak.data.SupabaseApi
 import com.example.khuraak.data.SupabaseConfig
@@ -18,6 +19,9 @@ import com.example.khuraak.domain.MealSlot
 import com.example.khuraak.domain.Nutrients
 import com.example.khuraak.domain.OilLevel
 import com.example.khuraak.domain.Portion
+import com.example.khuraak.domain.Product
+import com.example.khuraak.domain.ProductRules
+import com.example.khuraak.domain.Verdict
 import com.example.khuraak.domain.TargetCalculator
 import com.example.khuraak.domain.Targets
 import com.example.khuraak.domain.UserProfile
@@ -36,6 +40,15 @@ sealed interface Screen {
     data class AddFood(val slot: MealSlot) : Screen
     data object Targets : Screen
     data object Account : Screen
+    data class ProductScan(val slot: MealSlot, val barcode: String) : Screen
+}
+
+/** Result of looking up a scanned barcode. */
+sealed interface Lookup {
+    data object Loading : Lookup
+    data class Found(val product: Product) : Lookup
+    data object NotFound : Lookup
+    data class Failed(val message: String) : Lookup
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -44,6 +57,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val api = SupabaseApi(app)
     private val sync = SyncManager(api, logStore)
     val dishes = DishRepository(app)
+    private val products = ProductRepository(app, api)
+
+    var lookup: Lookup by mutableStateOf(Lookup.Loading)
+        private set
 
     var profile: UserProfile? by mutableStateOf(profileStore.load())
         private set
@@ -150,7 +167,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Dishes the user can eat (diet filter), recently used first. */
     fun dishesFor(query: String): List<Dish> {
         val diet = profile?.diet
-        val allowed = dishes.dishes.filter { diet == null || it.allowedFor(diet) }.filter { it.matches(query) }
+        val all = dishes.dishes + products.saved().map { it.toDish() }
+        val allowed = all.filter { diet == null || it.allowedFor(diet) }.filter { it.matches(query) }
         val recent = logStore.recentDishIds()
         return allowed.sortedBy { d -> recent.indexOf(d.id).let { if (it < 0) Int.MAX_VALUE else it } }
     }
@@ -166,6 +184,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .filter { diet == null || it.allowedFor(diet) }
             .take(2)
     }
+
+    // ---------- barcode products ----------
+
+    fun openProductScan(slot: MealSlot, barcode: String) {
+        screen = Screen.ProductScan(slot, barcode)
+        retryLookup(barcode)
+    }
+
+    fun retryLookup(barcode: String) {
+        lookup = Lookup.Loading
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    products.lookup(barcode)?.let { Lookup.Found(it) } ?: Lookup.NotFound
+                } catch (e: IOException) {
+                    Lookup.Failed("Couldn't look this up. Check your internet, or enter it from the label.")
+                }
+            }
+            if ((screen as? Screen.ProductScan)?.barcode == barcode) lookup = result
+        }
+    }
+
+    /** User typed the label values (new product, or correcting a wrong one). */
+    fun saveLabelProduct(product: Product) {
+        products.save(product)
+        lookup = Lookup.Found(product)
+        launchIo { products.submitQuietly(product) }
+    }
+
+    fun productVerdict(product: Product, grams: Double): Verdict? =
+        targets?.let { ProductRules.verdict(product, grams, eaten, it) }
+
+    fun addProduct(slot: MealSlot, product: Product, quantity: Double, unit: String, grams: Double) =
+        addEntry(slot, product.toDish(), quantity, unit, grams, OilLevel.NORMAL)
 
     // ---------- sign-in and sync ----------
 

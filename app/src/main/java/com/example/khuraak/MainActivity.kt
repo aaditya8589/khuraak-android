@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import com.example.khuraak.ui.account.AccountScreen
 import com.example.khuraak.ui.log.AddFoodScreen
 import com.example.khuraak.ui.onboarding.OnboardingScreen
+import com.example.khuraak.ui.scan.ProductScanScreen
 import com.example.khuraak.ui.targets.TargetsScreen
 import com.example.khuraak.ui.theme.KhuraakTheme
 import com.example.khuraak.ui.today.TodayScreen
@@ -60,6 +61,19 @@ class MainActivity : ComponentActivity() {
                             gramsFor = vm::gramsFor,
                             onAdd = { dish, qty, unit, grams, oil -> vm.addEntry(s.slot, dish, qty, unit, grams, oil) },
                             onBack = vm::showToday,
+                            onScanned = { code -> vm.openProductScan(s.slot, code) },
+                            modifier = content,
+                        )
+
+                        is Screen.ProductScan -> ProductScanScreen(
+                            slot = s.slot,
+                            barcode = s.barcode,
+                            lookup = vm.lookup,
+                            verdictFor = vm::productVerdict,
+                            onRetry = { vm.retryLookup(s.barcode) },
+                            onSaveLabel = vm::saveLabelProduct,
+                            onAdd = { product, qty, unit, grams -> vm.addProduct(s.slot, product, qty, unit, grams) },
+                            onBack = { vm.openAddFood(s.slot) },
                             modifier = content,
                         )
 
