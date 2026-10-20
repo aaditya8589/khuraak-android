@@ -32,6 +32,12 @@ import com.example.khuraak.domain.WeighIn
 import com.example.khuraak.domain.Repeat
 import com.example.khuraak.domain.SavedMeal
 import com.example.khuraak.domain.WeeklyReports
+import com.example.khuraak.domain.CartItem
+import com.example.khuraak.domain.CartReader
+import com.example.khuraak.domain.CartScore
+import com.example.khuraak.domain.CartScorer
+import com.example.khuraak.domain.CartSource
+import com.example.khuraak.domain.OcrLine
 import com.example.khuraak.domain.TargetCalculator
 import com.example.khuraak.domain.Targets
 import com.example.khuraak.domain.UserProfile
@@ -52,6 +58,7 @@ sealed interface Screen {
     data object Account : Screen
     data class ProductScan(val slot: MealSlot, val barcode: String) : Screen
     data object Progress : Screen
+    data object Cart : Screen
     data class WeekReport(val weekStart: java.time.LocalDate, val fromToday: Boolean = false) : Screen
 }
 
@@ -189,6 +196,92 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.Today
         syncNow()
     }
+
+    // ---------- cart scorer ----------
+
+    /** The cart being checked. Starts empty and resets when the Cart screen is closed. */
+    var cart: List<CartItem> by mutableStateOf(emptyList())
+        private set
+    /** Message after adding: what was found, what wasn't, or an error. */
+    var cartNote: String? by mutableStateOf(null)
+        private set
+    var cartBusy: Boolean by mutableStateOf(false)
+        private set
+
+    fun showCart() { cartNote = null; screen = Screen.Cart }
+
+    val cartScore: CartScore?
+        get() {
+            val p = profile ?: return null
+            val t = targets ?: return null
+            return CartScorer.score(cart, t, p.goal, p.diet)
+        }
+
+    private fun updateCart(items: List<CartItem>) {
+        cart = items
+    }
+
+    /** Each cart check starts fresh: leaving the Cart screen empties it. */
+    fun closeCart() {
+        cart = emptyList()
+        cartNote = null
+        screen = Screen.Today
+    }
+
+    /** Typed item like "paneer 200g" or "lays". Returns false if the type isn't known. */
+    fun addTypedToCart(text: String): Boolean {
+        val item = CartReader.item(UUID.randomUUID().toString(), text, CartSource.TYPED) ?: run {
+            cartNote = "Couldn't tell what \"${text.trim()}\" is. Try a simple name like \"chips\", \"paneer 200 g\" or \"coke 750 ml\"."
+            return false
+        }
+        updateCart(cart + item)
+        cartNote = null
+        return true
+    }
+
+    fun addScreenshotToCart(lines: List<OcrLine>) {
+        val (read, unknown) = CartReader.fromScreenshot(lines) { UUID.randomUUID().toString() }
+        // Uploading the same screenshot twice (or two overlapping ones) shouldn't double items.
+        val have = cart.map { it.name.lowercase() }.toSet()
+        val items = read.filter { it.name.lowercase() !in have }
+        updateCart(cart + items)
+        cartNote = when {
+            read.isEmpty() -> "Couldn't find cart items in that image. Use a screenshot of the cart page, or add items by typing."
+            items.isEmpty() -> "Those items are already in your cart."
+            unknown.isEmpty() -> "Added ${items.size} items. Check the counts and sizes."
+            else -> "Added ${items.size} items. Not recognised: ${unknown.joinToString(", ")}. Type those in if they're food."
+        }
+    }
+
+    fun cartError(message: String) { cartNote = message }
+
+    fun addBarcodeToCart(barcode: String) {
+        cartBusy = true
+        viewModelScope.launch {
+            val product = withContext(Dispatchers.IO) {
+                try { products.lookup(barcode) } catch (e: IOException) { null }
+            }
+            cartBusy = false
+            if (product == null) {
+                cartNote = "That barcode isn't in our database yet. Type the item instead (e.g. \"biscuits 200 g\")."
+            } else {
+                updateCart(cart + CartReader.fromProduct(UUID.randomUUID().toString(), product))
+                cartNote = "Added ${product.displayName} with its label values."
+            }
+        }
+    }
+
+    fun changeCartCount(id: String, delta: Int) {
+        updateCart(cart.mapNotNull { if (it.id != id) it else it.copy(count = it.count + delta).takeIf { c -> c.count > 0 } })
+    }
+
+    fun correctCartItem(id: String, packG: Double, kcalPer100: Double, proteinPer100: Double, sugarPer100: Double?) {
+        updateCart(cart.map { if (it.id == id) it.withLabel(packG, kcalPer100, proteinPer100, sugarPer100) else it })
+    }
+
+    fun removeFromCart(id: String) = updateCart(cart.filterNot { it.id == id })
+
+    fun clearCart() { updateCart(emptyList()); cartNote = null }
 
     // ---------- weekly report ----------
 

@@ -13,6 +13,7 @@ import com.example.khuraak.ui.account.AccountScreen
 import com.example.khuraak.ui.log.AddFoodScreen
 import com.example.khuraak.ui.onboarding.OnboardingScreen
 import com.example.khuraak.ui.progress.ProgressScreen
+import com.example.khuraak.ui.cart.CartScreen
 import com.example.khuraak.ui.progress.WeekReportScreen
 import com.example.khuraak.ui.scan.ProductScanScreen
 import com.example.khuraak.ui.targets.TargetsScreen
@@ -60,9 +61,27 @@ class MainActivity : ComponentActivity() {
                                 onSaveMeal = vm::saveMeal,
                                 weekCard = vm.lastWeekCard(),
                                 onOpenWeek = { vm.openWeekReport(it.weekStart, fromToday = true) },
+                                onCart = vm::showCart,
                                 modifier = content,
                             )
                         }
+
+                        Screen.Cart -> CartScreen(
+                            items = vm.cart,
+                            score = vm.cartScore,
+                            note = vm.cartNote,
+                            busy = vm.cartBusy,
+                            onScreenshot = vm::addScreenshotToCart,
+                            onBarcode = vm::addBarcodeToCart,
+                            onTyped = vm::addTypedToCart,
+                            onError = vm::cartError,
+                            onCount = vm::changeCartCount,
+                            onRemove = vm::removeFromCart,
+                            onCorrect = vm::correctCartItem,
+                            onClear = vm::clearCart,
+                            onBack = vm::closeCart,
+                            modifier = content,
+                        )
 
                         Screen.Progress -> ProgressScreen(
                             trend = vm.trend,

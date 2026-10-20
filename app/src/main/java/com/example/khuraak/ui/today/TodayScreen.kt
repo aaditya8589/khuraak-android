@@ -65,6 +65,7 @@ fun TodayScreen(
     onSaveMeal: (MealSlot, String) -> Unit,
     weekCard: WeekReport?,
     onOpenWeek: (WeekReport) -> Unit,
+    onCart: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -81,6 +82,7 @@ fun TodayScreen(
                 Text(date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onBackground.copy(alpha = 0.6f))
             }
+            TextButton(onClick = onCart) { Text("Cart") }
             TextButton(onClick = onTargets) { Text("Targets") }
             TextButton(onClick = onAccount) { Text(if (signedIn) "Account" else "Sign in") }
         }
