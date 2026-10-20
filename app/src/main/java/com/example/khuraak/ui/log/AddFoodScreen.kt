@@ -73,7 +73,7 @@ fun AddFoodScreen(
         Spacer(Modifier.height(8.dp))
         if (results.isEmpty()) {
             Text(
-                "No match yet. Khuraak has 50 home dishes so far; more are coming.",
+                "No match yet. More home dishes are added regularly.",
                 style = MaterialTheme.typography.bodyMedium, color = colors.onBackground.copy(alpha = 0.6f),
                 modifier = Modifier.padding(top = 12.dp),
             )
