@@ -31,6 +31,7 @@ import com.example.khuraak.domain.TrendPoint
 import com.example.khuraak.domain.WeighIn
 import com.example.khuraak.domain.Repeat
 import com.example.khuraak.domain.SavedMeal
+import com.example.khuraak.domain.WeeklyReports
 import com.example.khuraak.domain.TargetCalculator
 import com.example.khuraak.domain.Targets
 import com.example.khuraak.domain.UserProfile
@@ -51,6 +52,7 @@ sealed interface Screen {
     data object Account : Screen
     data class ProductScan(val slot: MealSlot, val barcode: String) : Screen
     data object Progress : Screen
+    data class WeekReport(val weekStart: java.time.LocalDate, val fromToday: Boolean = false) : Screen
 }
 
 /** Result of looking up a scanned barcode. */
@@ -186,6 +188,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         logStore.markRecent(dish.id)
         screen = Screen.Today
         syncNow()
+    }
+
+    // ---------- weekly report ----------
+
+    fun weekReport(weekStart: LocalDate): com.example.khuraak.domain.WeekReport? {
+        val p = profile ?: return null
+        val t = targets ?: return null
+        return WeeklyReports.build(weekStart, logStore.dailyIntakes(weekStart.plusDays(6), 6), trend,
+            t.calorieTarget, t.proteinG, p.goal, LocalDate.now())
+    }
+
+    /** Last week's report for the Today card: Monday and Tuesday, until opened. */
+    fun lastWeekCard(): com.example.khuraak.domain.WeekReport? {
+        val today = LocalDate.now()
+        if (today.dayOfWeek.value > 2) return null
+        val start = WeeklyReports.lastWeekStart(today)
+        if (logStore.reportSeen(start)) return null
+        return weekReport(start)?.takeIf { it.daysLogged > 0 }
+    }
+
+    fun openWeekReport(weekStart: LocalDate, fromToday: Boolean = false) {
+        logStore.markReportSeen(weekStart)
+        screen = Screen.WeekReport(weekStart, fromToday)
     }
 
     // ---------- repeat meals ----------

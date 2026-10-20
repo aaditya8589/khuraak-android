@@ -39,6 +39,8 @@ import com.example.khuraak.domain.Portion
 import com.example.khuraak.domain.Targets
 import com.example.khuraak.domain.TrendPoint
 import com.example.khuraak.ui.progress.WeightCard
+import com.example.khuraak.ui.progress.WeekReportCard
+import com.example.khuraak.domain.WeekReport
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -61,6 +63,8 @@ fun TodayScreen(
     yesterday: List<LogEntry>,
     onCopyYesterday: (MealSlot) -> Unit,
     onSaveMeal: (MealSlot, String) -> Unit,
+    weekCard: WeekReport?,
+    onOpenWeek: (WeekReport) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -93,6 +97,8 @@ fun TodayScreen(
                 TextButton(onClick = onAccount) { Text("Back up") }
             }
         }
+
+        weekCard?.let { WeekReportCard(it) { onOpenWeek(it) } }
 
         // Calories
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.primary).padding(20.dp)) {

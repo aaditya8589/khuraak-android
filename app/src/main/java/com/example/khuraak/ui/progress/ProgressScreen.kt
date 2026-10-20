@@ -52,6 +52,7 @@ fun ProgressScreen(
     onRemoveWeighIn: (LocalDate) -> Unit,
     onApply: (Int) -> Unit,
     onReset: () -> Unit,
+    onWeekReport: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -105,7 +106,11 @@ fun ProgressScreen(
         // Last 7 days of food
         val last7 = week.filter { !it.date.isBefore(today.minusDays(6)) }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surfaceVariant).padding(16.dp)) {
-            Text("Last 7 days", style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Last 7 days", style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant,
+                    modifier = Modifier.weight(1f))
+                TextButton(onClick = onWeekReport) { Text("Weekly reports ›") }
+            }
             if (last7.isEmpty()) {
                 Text("No meals logged this week.", style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant.copy(alpha = 0.7f))

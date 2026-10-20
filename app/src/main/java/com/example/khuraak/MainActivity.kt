@@ -13,6 +13,7 @@ import com.example.khuraak.ui.account.AccountScreen
 import com.example.khuraak.ui.log.AddFoodScreen
 import com.example.khuraak.ui.onboarding.OnboardingScreen
 import com.example.khuraak.ui.progress.ProgressScreen
+import com.example.khuraak.ui.progress.WeekReportScreen
 import com.example.khuraak.ui.scan.ProductScanScreen
 import com.example.khuraak.ui.targets.TargetsScreen
 import com.example.khuraak.ui.theme.KhuraakTheme
@@ -57,6 +58,8 @@ class MainActivity : ComponentActivity() {
                                 yesterday = vm.yesterday,
                                 onCopyYesterday = vm::copyYesterday,
                                 onSaveMeal = vm::saveMeal,
+                                weekCard = vm.lastWeekCard(),
+                                onOpenWeek = { vm.openWeekReport(it.weekStart, fromToday = true) },
                                 modifier = content,
                             )
                         }
@@ -72,9 +75,24 @@ class MainActivity : ComponentActivity() {
                             onRemoveWeighIn = vm::removeWeighIn,
                             onApply = { vm.applyMaintenance(it) },
                             onReset = { vm.applyMaintenance(null) },
+                            onWeekReport = { vm.openWeekReport(com.example.khuraak.domain.WeeklyReports.weekStart(java.time.LocalDate.now())) },
                             onBack = vm::showToday,
                             modifier = content,
                         )
+
+                        is Screen.WeekReport -> {
+                            val r = vm.weekReport(s.weekStart)
+                            if (r != null && targets != null) {
+                                WeekReportScreen(
+                                    report = r,
+                                    calorieTarget = targets.calorieTarget,
+                                    proteinTarget = targets.proteinG,
+                                    onWeek = { vm.openWeekReport(it, s.fromToday) },
+                                    onBack = if (s.fromToday) vm::showToday else vm::showProgress,
+                                    modifier = content,
+                                )
+                            }
+                        }
 
                         is Screen.AddFood -> AddFoodScreen(
                             slot = s.slot,

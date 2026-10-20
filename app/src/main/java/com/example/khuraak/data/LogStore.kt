@@ -47,6 +47,11 @@ class LogStore(context: Context) {
             else com.example.khuraak.domain.DayIntake(d, e.sumOf { it.nutrients.kcal }, e.sumOf { it.nutrients.proteinG })
         }
 
+    /** Weekly reports already opened, by week start (so the Monday card shows once). */
+    fun reportSeen(weekStart: LocalDate): Boolean = weekStart.toString() in getSet("reports_seen")
+
+    fun markReportSeen(weekStart: LocalDate) = editSet("reports_seen") { it + weekStart.toString() }
+
     /** Every day that has a log file, for the first upload after signing in. */
     fun allDays(): List<LocalDate> =
         dir.listFiles().orEmpty().mapNotNull { f ->
