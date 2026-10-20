@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.khuraak.ui.scan.scanProductBarcode
 import com.example.khuraak.domain.Dish
+import com.example.khuraak.domain.SavedMeal
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.khuraak.domain.MealSlot
 import com.example.khuraak.domain.OilLevel
 import com.example.khuraak.domain.Portion
@@ -51,6 +53,9 @@ fun AddFoodScreen(
     onAdd: (dish: Dish, quantity: Double, unit: String, grams: Double, oil: OilLevel) -> Unit,
     onBack: () -> Unit,
     onScanned: (String) -> Unit,
+    savedMeals: List<SavedMeal>,
+    onAddMeal: (SavedMeal) -> Unit,
+    onDeleteMeal: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
@@ -84,7 +89,7 @@ fun AddFoodScreen(
             Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error, modifier = Modifier.padding(top = 4.dp))
         }
         Spacer(Modifier.height(8.dp))
-        if (results.isEmpty()) {
+        if (results.isEmpty() && (query.isNotBlank() || savedMeals.isEmpty())) {
             Text(
                 "No match yet. More home dishes are added regularly.",
                 style = MaterialTheme.typography.bodyMedium, color = colors.onBackground.copy(alpha = 0.6f),
@@ -92,6 +97,35 @@ fun AddFoodScreen(
             )
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+            if (query.isBlank() && savedMeals.isNotEmpty()) {
+                item(key = "my-meals") {
+                    Text("My meals", style = MaterialTheme.typography.titleMedium, color = colors.onBackground)
+                }
+                items(savedMeals, key = { "meal-" + it.id }) { meal ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(colors.primary.copy(alpha = 0.10f))
+                            .clickable { onAddMeal(meal) }.padding(start = 16.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(meal.name, style = MaterialTheme.typography.titleMedium, color = colors.onBackground)
+                            Text(
+                                "${meal.summary} · ${meal.nutrients.kcal.roundToInt()} kcal · " +
+                                    "${meal.nutrients.proteinG.roundToInt()} g protein",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onBackground.copy(alpha = 0.7f),
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(onClick = { onDeleteMeal(meal.id) }) { Text("✕") }
+                    }
+                }
+                item(key = "all-dishes") {
+                    Text("Dishes", style = MaterialTheme.typography.titleMedium, color = colors.onBackground,
+                        modifier = Modifier.padding(top = 8.dp))
+                }
+            }
             items(results, key = { it.id }) { dish ->
                 val n = Portion.nutrients(dish, gramsFor(dish, 1.0), OilLevel.NORMAL)
                 Column(

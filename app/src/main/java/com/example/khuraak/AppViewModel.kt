@@ -14,6 +14,7 @@ import com.example.khuraak.data.SupabaseApi
 import com.example.khuraak.data.SupabaseConfig
 import com.example.khuraak.data.SyncManager
 import com.example.khuraak.data.WeightStore
+import com.example.khuraak.data.MealStore
 import com.example.khuraak.domain.Dish
 import com.example.khuraak.domain.LogEntry
 import com.example.khuraak.domain.MealSlot
@@ -28,6 +29,8 @@ import com.example.khuraak.domain.DayIntake
 import com.example.khuraak.domain.Suggestion
 import com.example.khuraak.domain.TrendPoint
 import com.example.khuraak.domain.WeighIn
+import com.example.khuraak.domain.Repeat
+import com.example.khuraak.domain.SavedMeal
 import com.example.khuraak.domain.TargetCalculator
 import com.example.khuraak.domain.Targets
 import com.example.khuraak.domain.UserProfile
@@ -70,6 +73,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     private val weightStore = WeightStore(app)
+    private val mealStore = MealStore(app)
 
     var profile: UserProfile? by mutableStateOf(profileStore.load())
         private set
@@ -86,6 +90,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var date: LocalDate by mutableStateOf(LocalDate.now())
         private set
     var entries: List<LogEntry> by mutableStateOf(logStore.load(date))
+        private set
+    /** Yesterday's log, for "Same as yesterday". */
+    var yesterday: List<LogEntry> by mutableStateOf(logStore.load(date.minusDays(1)))
+        private set
+    var savedMeals: List<SavedMeal> by mutableStateOf(mealStore.all())
         private set
     val eaten: Nutrients get() = entries.fold(Nutrients()) { acc, e -> acc + e.nutrients }
 
@@ -157,6 +166,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (today != date) {
             date = today
             entries = logStore.load(today)
+            yesterday = logStore.load(today.minusDays(1))
             syncNow()
         }
     }
@@ -175,6 +185,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         logStore.markDirty(date)
         logStore.markRecent(dish.id)
         screen = Screen.Today
+        syncNow()
+    }
+
+    // ---------- repeat meals ----------
+
+    fun copyYesterday(slot: MealSlot) = addItems(slot, Repeat.toItems(yesterday.filter { it.slot == slot }))
+
+    fun addSavedMeal(slot: MealSlot, meal: SavedMeal) {
+        addItems(slot, meal.items)
+        screen = Screen.Today
+    }
+
+    /** Save what's logged in [slot] today as a reusable meal. */
+    fun saveMeal(slot: MealSlot, name: String) {
+        val items = Repeat.toItems(entries.filter { it.slot == slot })
+        if (items.isEmpty()) return
+        mealStore.save(SavedMeal(UUID.randomUUID().toString(), name.trim().ifBlank { Repeat.defaultName(slot) }, items))
+        savedMeals = mealStore.all()
+    }
+
+    fun deleteMeal(id: String) {
+        mealStore.delete(id)
+        savedMeals = mealStore.all()
+    }
+
+    private fun addItems(slot: MealSlot, items: List<com.example.khuraak.domain.MealItem>) {
+        refreshDay()
+        if (items.isEmpty()) return
+        entries = entries + Repeat.toEntries(items, slot) { UUID.randomUUID().toString() }
+        logStore.save(date, entries)
+        logStore.markDirty(date)
+        items.forEach { logStore.markRecent(it.dishId) }
         syncNow()
     }
 

@@ -54,6 +54,9 @@ class MainActivity : ComponentActivity() {
                                 trend = vm.trend,
                                 onLogWeight = { vm.logWeight(it) },
                                 onProgress = vm::showProgress,
+                                yesterday = vm.yesterday,
+                                onCopyYesterday = vm::copyYesterday,
+                                onSaveMeal = vm::saveMeal,
                                 modifier = content,
                             )
                         }
@@ -81,6 +84,9 @@ class MainActivity : ComponentActivity() {
                             onAdd = { dish, qty, unit, grams, oil -> vm.addEntry(s.slot, dish, qty, unit, grams, oil) },
                             onBack = vm::showToday,
                             onScanned = { code -> vm.openProductScan(s.slot, code) },
+                            savedMeals = vm.savedMeals,
+                            onAddMeal = { meal -> vm.addSavedMeal(s.slot, meal) },
+                            onDeleteMeal = vm::deleteMeal,
                             modifier = content,
                         )
 

@@ -17,6 +17,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.khuraak.domain.Repeat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +58,9 @@ fun TodayScreen(
     trend: List<TrendPoint>,
     onLogWeight: (Double) -> Unit,
     onProgress: () -> Unit,
+    yesterday: List<LogEntry>,
+    onCopyYesterday: (MealSlot) -> Unit,
+    onSaveMeal: (MealSlot, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -138,16 +149,50 @@ fun TodayScreen(
         WeightCard(trend, onLogWeight, onProgress)
 
         MealSlot.entries.forEach { slot ->
-            MealSection(slot, entries.filter { it.slot == slot }, { onAdd(slot) }, onRemove)
+            MealSection(
+                slot, entries.filter { it.slot == slot }, { onAdd(slot) }, onRemove,
+                yesterday = yesterday.filter { it.slot == slot },
+                onCopyYesterday = { onCopyYesterday(slot) },
+                onSave = { name -> onSaveMeal(slot, name) },
+            )
         }
         Spacer(Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun MealSection(slot: MealSlot, items: List<LogEntry>, onAdd: () -> Unit, onRemove: (String) -> Unit) {
+private fun SaveMealDialog(slot: MealSlot, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(Repeat.defaultName(slot)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Save as my meal") },
+        text = {
+            Column {
+                OutlinedTextField(value = name, onValueChange = { name = it.take(40) }, singleLine = true,
+                    label = { Text("Name") })
+                Text("Add it again with one tap from Add food.", style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 8.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(name) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun MealSection(
+    slot: MealSlot,
+    items: List<LogEntry>,
+    onAdd: () -> Unit,
+    onRemove: (String) -> Unit,
+    yesterday: List<LogEntry>,
+    onCopyYesterday: () -> Unit,
+    onSave: (String) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val kcal = items.sumOf { it.nutrients.kcal }.roundToInt()
+    var naming by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(slot.label, style = MaterialTheme.typography.headlineSmall, color = colors.onBackground,
@@ -158,7 +203,23 @@ private fun MealSection(slot: MealSlot, items: List<LogEntry>, onAdd: () -> Unit
             }
             TextButton(onClick = onAdd) { Text("+ Add") }
         }
-        if (items.isEmpty()) {
+        if (items.isEmpty() && yesterday.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(colors.primary.copy(alpha = 0.08f)).padding(start = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Yesterday: " + yesterday.joinToString(", ") { it.dishName.lowercase() } +
+                        " · ${yesterday.sumOf { it.nutrients.kcal }.roundToInt()} kcal",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onBackground.copy(alpha = 0.75f),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onCopyYesterday) { Text("Same again") }
+            }
+        } else if (items.isEmpty()) {
             Text("Nothing logged yet", style = MaterialTheme.typography.bodyMedium,
                 color = colors.onBackground.copy(alpha = 0.45f))
         }
@@ -186,5 +247,13 @@ private fun MealSection(slot: MealSlot, items: List<LogEntry>, onAdd: () -> Unit
                 TextButton(onClick = { onRemove(e.id) }) { Text("✕") }
             }
         }
+        if (items.size >= 2) {
+            TextButton(onClick = { naming = true }, enabled = !saved) {
+                Text(if (saved) "Saved to My meals" else "Save as my meal")
+            }
+        }
+    }
+    if (naming) {
+        SaveMealDialog(slot, onSave = { onSave(it); naming = false; saved = true }, onDismiss = { naming = false })
     }
 }
