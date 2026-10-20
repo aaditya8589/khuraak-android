@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import com.example.khuraak.ui.account.AccountScreen
 import com.example.khuraak.ui.log.AddFoodScreen
 import com.example.khuraak.ui.onboarding.OnboardingScreen
+import com.example.khuraak.ui.progress.ProgressScreen
 import com.example.khuraak.ui.scan.ProductScanScreen
 import com.example.khuraak.ui.targets.TargetsScreen
 import com.example.khuraak.ui.theme.KhuraakTheme
@@ -50,9 +51,27 @@ class MainActivity : ComponentActivity() {
                                 onTargets = vm::showTargets,
                                 signedIn = vm.signedIn,
                                 onAccount = vm::openAccount,
+                                trend = vm.trend,
+                                onLogWeight = { vm.logWeight(it) },
+                                onProgress = vm::showProgress,
                                 modifier = content,
                             )
                         }
+
+                        Screen.Progress -> ProgressScreen(
+                            trend = vm.trend,
+                            week = vm.lastDaysIntake(6),
+                            suggestion = vm.checkIn(),
+                            losingTooFast = vm.losingTooFast,
+                            maintenanceOverride = vm.maintenanceOverride,
+                            formulaMaintenance = vm.formulaMaintenance,
+                            onLogWeight = { vm.logWeight(it) },
+                            onRemoveWeighIn = vm::removeWeighIn,
+                            onApply = { vm.applyMaintenance(it) },
+                            onReset = { vm.applyMaintenance(null) },
+                            onBack = vm::showToday,
+                            modifier = content,
+                        )
 
                         is Screen.AddFood -> AddFoodScreen(
                             slot = s.slot,
@@ -77,9 +96,11 @@ class MainActivity : ComponentActivity() {
                             modifier = content,
                         )
 
-                        Screen.Targets -> if (profile != null) {
+                        Screen.Targets -> if (profile != null && targets != null) {
                             TargetsScreen(
                                 profile = profile,
+                                targets = targets,
+                                adaptive = vm.maintenanceOverride != null,
                                 onEdit = vm::editProfile,
                                 onBack = vm::showToday,
                                 modifier = content,

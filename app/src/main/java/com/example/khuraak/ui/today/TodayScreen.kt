@@ -29,6 +29,8 @@ import com.example.khuraak.domain.Nutrients
 import com.example.khuraak.domain.OilLevel
 import com.example.khuraak.domain.Portion
 import com.example.khuraak.domain.Targets
+import com.example.khuraak.domain.TrendPoint
+import com.example.khuraak.ui.progress.WeightCard
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -45,6 +47,9 @@ fun TodayScreen(
     onTargets: () -> Unit,
     signedIn: Boolean,
     onAccount: () -> Unit,
+    trend: List<TrendPoint>,
+    onLogWeight: (Double) -> Unit,
+    onProgress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -129,6 +134,8 @@ fun TodayScreen(
                     color = colors.secondary)
             }
         }
+
+        WeightCard(trend, onLogWeight, onProgress)
 
         MealSlot.entries.forEach { slot ->
             MealSection(slot, entries.filter { it.slot == slot }, { onAdd(slot) }, onRemove)

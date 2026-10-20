@@ -26,6 +26,56 @@ class SyncManager(private val api: SupabaseApi, private val logs: LogStore) {
         p.katori?.let { api.upsert("user_utensils", arrayOf(SyncMapping.katoriRow(it)), "user_id,unit") }
     }
 
+    /** Upload new or changed weigh-ins (with trend) and remove deleted ones. */
+    fun pushWeights(weights: WeightStore) {
+        if (api.session == null) return
+        val all = weights.all()
+        val trend = com.example.khuraak.domain.Adaptive.trend(all).associateBy { it.date }
+        val dirty = weights.dirtyDates()
+        val rows = all.filter { it.date in dirty }.map { w ->
+            mapOf("date" to w.date.toString(), "weight_kg" to w.kg, "trend_kg" to trend[w.date]?.trendKg?.let { Math.round(it * 100) / 100.0 })
+        }
+        if (rows.isNotEmpty()) api.upsert("weights", arrayOf(*rows.toTypedArray()), "user_id,date")
+        dirty.forEach { weights.clearDirty(it) }
+        weights.deletedDates().forEach { d ->
+            api.delete("weights", "date=eq.$d")
+            weights.clearDeleted(d)
+        }
+    }
+
+    /** Download weigh-ins from other devices (last 6 months). */
+    fun pullWeights(weights: WeightStore) {
+        if (api.session == null) return
+        val from = LocalDate.now().minusDays(180)
+        val rows = api.select("weights", "select=date,weight_kg&date=gte.$from&order=date.asc")
+        val local = weights.all().map { it.date }.toSet()
+        val deleted = weights.deletedDates()
+        for (i in 0 until rows.length()) {
+            val o = rows.getJSONObject(i)
+            val d = LocalDate.parse(o.getString("date"))
+            if (d !in local && d !in deleted) weights.put(d, o.getDouble("weight_kg"), markDirty = false)
+        }
+    }
+
+    /** Save the learned maintenance as this week's targets (source = adaptive), or clear it. */
+    fun pushMaintenance(kcal: Int?, calorieTarget: Int, proteinG: Int) {
+        if (api.session == null) return
+        val monday = LocalDate.now().with(java.time.DayOfWeek.MONDAY)
+        if (kcal == null) {
+            api.delete("targets", "source=eq.adaptive")
+        } else {
+            api.upsert("targets", arrayOf(mapOf("week_start" to monday.toString(), "tdee_kcal" to kcal,
+                "calorie_target" to calorieTarget, "protein_g" to proteinG, "source" to "adaptive")), "user_id,week_start")
+        }
+    }
+
+    /** Latest learned maintenance saved on the server, if any. */
+    fun pullMaintenance(): Int? {
+        if (api.session == null) return null
+        return api.select("targets", "select=tdee_kcal&source=eq.adaptive&order=week_start.desc&limit=1")
+            .firstRow()?.get("tdee_kcal")?.let { (it as Number).toInt() }
+    }
+
     /** Profile saved on the server, or null for a brand-new account. */
     fun pullProfile(): UserProfile? {
         if (api.session == null) return null

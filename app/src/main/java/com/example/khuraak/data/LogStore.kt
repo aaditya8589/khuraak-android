@@ -39,6 +39,14 @@ class LogStore(context: Context) {
         tmp.renameTo(file(date))
     }
 
+    /** Calories and protein eaten on each of the last [days] days that have a log. */
+    fun dailyIntakes(today: LocalDate, days: Long): List<com.example.khuraak.domain.DayIntake> =
+        (0..days).map { today.minusDays(it) }.mapNotNull { d ->
+            val e = load(d)
+            if (e.isEmpty()) null
+            else com.example.khuraak.domain.DayIntake(d, e.sumOf { it.nutrients.kcal }, e.sumOf { it.nutrients.proteinG })
+        }
+
     /** Every day that has a log file, for the first upload after signing in. */
     fun allDays(): List<LocalDate> =
         dir.listFiles().orEmpty().mapNotNull { f ->

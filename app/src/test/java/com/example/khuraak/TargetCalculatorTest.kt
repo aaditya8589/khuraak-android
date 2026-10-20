@@ -6,6 +6,7 @@ import com.example.khuraak.domain.Goal
 import com.example.khuraak.domain.MealSource
 import com.example.khuraak.domain.Sex
 import com.example.khuraak.domain.TargetCalculator
+import com.example.khuraak.domain.Training
 import com.example.khuraak.domain.UserProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -56,4 +57,25 @@ class TargetCalculatorTest {
 
     @Test fun feetInchesConversion() =
         assertEquals(175.26, TargetCalculator.feetInchesToCm(5, 9), 0.01)
+
+    @Test fun workoutsAddAModestAmount() {
+        // Desk student, 72 kg, lifts 4-6 days: 1718.75 x 1.2 + 5 x 3 x 72 / 7
+        val p = profile(weight = 72.0, activity = Activity.SEDENTARY).copy(training = Training.REGULAR)
+        val t = TargetCalculator.compute(p)
+        assertEquals(154, t.trainingKcal)
+        assertEquals(2217, t.maintenanceKcal)
+    }
+
+    @Test fun noWorkoutsAddsNothing() {
+        // 72 kg, 176 cm, 20: BMR 1725 x 1.2
+        val t = TargetCalculator.compute(profile(weight = 72.0, height = 176.0, activity = Activity.SEDENTARY))
+        assertEquals(0, t.trainingKcal)
+        assertEquals(2070, t.maintenanceKcal)
+    }
+
+    @Test fun oldVeryActiveReadsAsOnFeetMostOfDay() {
+        assertEquals(Activity.MODERATE, Activity.parse("very_active"))
+        assertEquals(Activity.LIGHT, Activity.parse("light"))
+        assertEquals(Training.NONE, Training.parse(null))
+    }
 }

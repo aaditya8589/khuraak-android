@@ -18,26 +18,26 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.khuraak.domain.DietType
 import com.example.khuraak.domain.Goal
-import com.example.khuraak.domain.TargetCalculator
 import com.example.khuraak.domain.UserProfile
 import kotlin.math.abs
 
 @Composable
 fun TargetsScreen(
     profile: UserProfile,
+    targets: com.example.khuraak.domain.Targets,
+    adaptive: Boolean,
     onEdit: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
-    val t = remember(profile) { TargetCalculator.compute(profile) }
+    val t = targets
     val colors = MaterialTheme.colorScheme
     val weekly = "%.1f".format(abs(t.weeklyChangeKg))
 
@@ -85,7 +85,13 @@ fun TargetsScreen(
         SectionTitle("What these mean")
         Explainer(
             "Maintenance",
-            "The calories your body uses in a day at your activity level. Eat this much and your weight stays about the same.",
+            "The calories your body uses in a day at your activity level. Eat this much and your weight stays about the same." +
+                when {
+                    adaptive -> " Yours is learned from your weight trend and food log."
+                    t.trainingKcal > 0 -> " It includes about ${t.trainingKcal} kcal a day for your workouts, " +
+                        "averaged over the week. Workouts burn less than most people think, so this is kept modest."
+                    else -> ""
+                },
         )
         Explainer(
             "Your target",
@@ -104,8 +110,10 @@ fun TargetsScreen(
         }
 
         Text(
-            "These are starting estimates from the Mifflin-St Jeor formula. Weigh yourself a few times a week; " +
-                "your real maintenance shows up in your weight trend. General guidance, not medical advice.",
+            (if (adaptive) "Maintenance was adjusted from your weight trend. "
+            else "These are starting estimates from the Mifflin-St Jeor formula. Weigh yourself a few times a week; " +
+                "after two to three weeks Khuraak checks your trend and offers to adjust them. ") +
+                "General guidance, not medical advice.",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onBackground.copy(alpha = 0.6f),
         )

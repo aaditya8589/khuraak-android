@@ -7,6 +7,7 @@ import com.example.khuraak.domain.Goal
 import com.example.khuraak.domain.KatoriSize
 import com.example.khuraak.domain.MealSource
 import com.example.khuraak.domain.Sex
+import com.example.khuraak.domain.Training
 import com.example.khuraak.domain.UserProfile
 
 /**
@@ -27,7 +28,15 @@ class ProfileStore(context: Context) {
             .putString("diet", p.diet.name)
             .putString("meal_source", p.mealSource.name)
             .putString("katori", p.katori?.name)
+            .putString("training", p.training.name)
             .apply()
+    }
+
+    /** Maintenance learned from the weight trend; null = use the formula. */
+    fun maintenanceOverride(): Int? = prefs.getInt("maintenance_override", 0).takeIf { it > 0 }
+
+    fun saveMaintenanceOverride(kcal: Int?) {
+        prefs.edit().putInt("maintenance_override", kcal ?: 0).apply()
     }
 
     fun load(): UserProfile? {
@@ -37,11 +46,12 @@ class ProfileStore(context: Context) {
                 age = prefs.getInt("age", 0),
                 heightCm = prefs.getFloat("height_cm", 0f).toDouble(),
                 weightKg = prefs.getFloat("weight_kg", 0f).toDouble(),
-                activity = Activity.valueOf(prefs.getString("activity", null) ?: return null),
+                activity = Activity.parse(prefs.getString("activity", null) ?: return null),
                 goal = Goal.valueOf(prefs.getString("goal", null) ?: return null),
                 diet = DietType.valueOf(prefs.getString("diet", null) ?: return null),
                 mealSource = MealSource.valueOf(prefs.getString("meal_source", null) ?: return null),
                 katori = prefs.getString("katori", null)?.let { KatoriSize.valueOf(it) },
+                training = Training.parse(prefs.getString("training", null)),
             ).takeIf { it.age >= 18 }
         } catch (e: IllegalArgumentException) {
             null  // saved data from an older version; ask again

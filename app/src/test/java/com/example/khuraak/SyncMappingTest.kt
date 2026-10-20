@@ -19,7 +19,7 @@ import java.time.LocalDate
 
 class SyncMappingTest {
     private val today = LocalDate.of(2026, 10, 20)
-    private val profile = UserProfile(Sex.MALE, 20, 175.0, 70.5, Activity.VERY_ACTIVE, Goal.CUT,
+    private val profile = UserProfile(Sex.MALE, 20, 175.0, 70.5, Activity.MODERATE, Goal.CUT,
         DietType.NON_VEG, MealSource.PG, KatoriSize.LARGE)
     private val entry = LogEntry("8a4f1c1e-0000-4000-8000-000000000001", MealSlot.LUNCH, "NI001", "Roti",
         2.0, "piece", 80.0, OilLevel.NORMAL, Nutrients(192.16, 6.32, 38.5, 0.9, 6.8))
@@ -29,7 +29,8 @@ class SyncMappingTest {
         assertEquals("male", r["sex"])
         assertEquals(2006, r["birth_year"])
         assertEquals("nonveg", r["diet_type"])
-        assertEquals("very_active", r["activity_level"])
+        assertEquals("moderate", r["activity_level"])
+        assertEquals("none", r["training"])
         assertEquals("pg", r["meal_source"])
         assertEquals("cut", r["goal"])
     }

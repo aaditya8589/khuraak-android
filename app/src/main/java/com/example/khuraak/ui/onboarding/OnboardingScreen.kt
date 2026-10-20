@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.khuraak.domain.Activity
+import com.example.khuraak.domain.Training
 import com.example.khuraak.domain.DietType
 import com.example.khuraak.domain.Goal
 import com.example.khuraak.domain.KatoriSize
@@ -87,8 +88,8 @@ fun OnboardingScreen(
 
         Step.ACTIVITY -> StepScaffold(
             progress = state.progress,
-            title = "How active are you?",
-            subtitle = "Pick the closest. You can change it any time.",
+            title = "Outside workouts, how much do you move?",
+            subtitle = "Think of a normal day: classes, work, travel. Workouts come next, so leave them out here.",
             onBack = goBack,
             primaryLabel = "Continue",
             primaryEnabled = state.activity != null,
@@ -97,6 +98,21 @@ fun OnboardingScreen(
         ) {
             Activity.entries.forEach { a ->
                 OptionCard(a.label, state.activity == a, { state.activity = a }, detail = a.detail)
+            }
+        }
+
+        Step.TRAINING -> StepScaffold(
+            progress = state.progress,
+            title = "How often do you work out?",
+            subtitle = "Counted on the low side on purpose. After a few weeks, your weight trend shows your real maintenance.",
+            onBack = goBack,
+            primaryLabel = "Continue",
+            primaryEnabled = state.training != null,
+            onPrimary = finishOrNext,
+            modifier = modifier,
+        ) {
+            Training.entries.forEach { t ->
+                OptionCard(t.label, state.training == t, { state.training = t }, detail = t.detail)
             }
         }
 

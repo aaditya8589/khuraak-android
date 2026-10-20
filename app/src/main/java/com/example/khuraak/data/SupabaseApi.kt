@@ -86,6 +86,11 @@ class SupabaseApi(context: Context) {
             prefer = "resolution=merge-duplicates,return=minimal")
     }
 
+    /** Delete rows matching a PostgREST filter like "date=eq.2026-10-20". RLS limits it to the user's rows. */
+    fun delete(table: String, filter: String) {
+        request("DELETE", "/rest/v1/$table?$filter", null, prefer = "return=minimal")
+    }
+
     fun select(table: String, query: String): JSONArray =
         request("GET", "/rest/v1/$table?$query", null) as JSONArray
 

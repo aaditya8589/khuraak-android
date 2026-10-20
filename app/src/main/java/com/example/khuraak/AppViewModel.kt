@@ -13,6 +13,7 @@ import com.example.khuraak.data.ProfileStore
 import com.example.khuraak.data.SupabaseApi
 import com.example.khuraak.data.SupabaseConfig
 import com.example.khuraak.data.SyncManager
+import com.example.khuraak.data.WeightStore
 import com.example.khuraak.domain.Dish
 import com.example.khuraak.domain.LogEntry
 import com.example.khuraak.domain.MealSlot
@@ -22,6 +23,11 @@ import com.example.khuraak.domain.Portion
 import com.example.khuraak.domain.Product
 import com.example.khuraak.domain.ProductRules
 import com.example.khuraak.domain.Verdict
+import com.example.khuraak.domain.Adaptive
+import com.example.khuraak.domain.DayIntake
+import com.example.khuraak.domain.Suggestion
+import com.example.khuraak.domain.TrendPoint
+import com.example.khuraak.domain.WeighIn
 import com.example.khuraak.domain.TargetCalculator
 import com.example.khuraak.domain.Targets
 import com.example.khuraak.domain.UserProfile
@@ -41,6 +47,7 @@ sealed interface Screen {
     data object Targets : Screen
     data object Account : Screen
     data class ProductScan(val slot: MealSlot, val barcode: String) : Screen
+    data object Progress : Screen
 }
 
 /** Result of looking up a scanned barcode. */
@@ -62,9 +69,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var lookup: Lookup by mutableStateOf(Lookup.Loading)
         private set
 
+    private val weightStore = WeightStore(app)
+
     var profile: UserProfile? by mutableStateOf(profileStore.load())
         private set
-    val targets: Targets? get() = profile?.let { TargetCalculator.compute(it) }
+    /** Maintenance learned from the weight trend (null = formula). */
+    var maintenanceOverride: Int? by mutableStateOf(profileStore.maintenanceOverride())
+        private set
+    val targets: Targets? get() = profile?.let { TargetCalculator.compute(it, maintenanceOverride) }
+    val formulaMaintenance: Int? get() = profile?.let { TargetCalculator.compute(it).maintenanceKcal }
+
+    var weighIns: List<WeighIn> by mutableStateOf(weightStore.all())
+        private set
+    val trend: List<TrendPoint> get() = Adaptive.trend(weighIns)
 
     var date: LocalDate by mutableStateOf(LocalDate.now())
         private set
@@ -101,6 +118,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun finishOnboarding(p: UserProfile) {
         profileStore.save(p)
         profile = p
+        if (weighIns.none { it.date == LocalDate.now() }) {
+            weightStore.put(LocalDate.now(), p.weightKg)
+            weighIns = weightStore.all()
+        }
         screen = if ((screen as? Screen.Onboarding)?.editing == true) Screen.Targets else Screen.Today
         launchIo { sync.pushProfile(p) }
     }
@@ -113,6 +134,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun showTargets() { screen = Screen.Targets }
     fun showToday() { refreshDay(); screen = Screen.Today }
     fun openAddFood(slot: MealSlot) { screen = Screen.AddFood(slot) }
+    fun showProgress() { screen = Screen.Progress }
 
     fun openAccount() {
         welcomeState = (screen as? Screen.Onboarding)?.state
@@ -183,6 +205,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return picks.mapNotNull { n -> dishes.dishes.firstOrNull { it.name == n } }
             .filter { diet == null || it.allowedFor(diet) }
             .take(2)
+    }
+
+    // ---------- weight and adaptive maintenance ----------
+
+    fun logWeight(kg: Double, date: LocalDate = LocalDate.now()) {
+        weightStore.put(date, kg)
+        weighIns = weightStore.all()
+        // Latest weight drives protein and the formula estimate
+        profile?.let { p -> profile = p.copy(weightKg = kg).also { profileStore.save(it) } }
+        launchIo { sync.pushWeights(weightStore); profile?.let { sync.pushProfile(it) } }
+    }
+
+    fun removeWeighIn(date: LocalDate) {
+        weightStore.remove(date)
+        weighIns = weightStore.all()
+        launchIo { sync.pushWeights(weightStore) }
+    }
+
+    fun lastDaysIntake(days: Long): List<DayIntake> = logStore.dailyIntakes(LocalDate.now(), days)
+
+    fun checkIn(): Suggestion? {
+        val t = targets ?: return null
+        return Adaptive.suggestion(weighIns, lastDaysIntake(Adaptive.WINDOW_DAYS), t.maintenanceKcal,
+            t.calorieTarget, LocalDate.now())
+    }
+
+    val losingTooFast: Boolean get() = Adaptive.losingTooFast(trend, LocalDate.now())
+
+    fun applyMaintenance(kcal: Int?) {
+        maintenanceOverride = kcal
+        profileStore.saveMaintenanceOverride(kcal)
+        val t = targets ?: return
+        launchIo { sync.pushMaintenance(kcal, t.calorieTarget, t.proteinG) }
     }
 
     // ---------- barcode products ----------
@@ -256,9 +311,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val day = date
             var merged: List<LogEntry>? = null
             val err = withContext(Dispatchers.IO) {
-                sync.trySync { sync.pushPending(); merged = sync.pullDay(day) }
+                sync.trySync {
+                    sync.pushPending(); merged = sync.pullDay(day)
+                    sync.pushWeights(weightStore); sync.pullWeights(weightStore)
+                }
             }
             merged?.let { if (day == date) entries = it }
+            weighIns = weightStore.all()
             syncError = err
             if (api.session == null) signedInEmail = null   // session expired on the server
         }
@@ -272,6 +331,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val local = profile
             var remote: UserProfile? = null
             var merged: List<LogEntry>? = null
+            var remoteMaintenance: Int? = null
             val err = withContext(Dispatchers.IO) {
                 errorOf {
                     call()
@@ -280,6 +340,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     sync.queueAllLocalDays()
                     sync.pushPending()
                     merged = sync.pullDay(day)
+                    sync.pushWeights(weightStore)
+                    sync.pullWeights(weightStore)
+                    remoteMaintenance = sync.pullMaintenance()
                 }
             }
             authBusy = false
@@ -296,6 +359,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 profile = restored
             }
             merged?.let { if (day == date) entries = it }
+            weighIns = weightStore.all()
+            if (maintenanceOverride == null && remoteMaintenance != null) {
+                maintenanceOverride = remoteMaintenance
+                profileStore.saveMaintenanceOverride(remoteMaintenance)
+            }
             if (profile != null) screen = Screen.Today
         }
     }

@@ -11,10 +11,11 @@ import com.example.khuraak.domain.KatoriSize
 import com.example.khuraak.domain.MealSource
 import com.example.khuraak.domain.Sex
 import com.example.khuraak.domain.TargetCalculator
+import com.example.khuraak.domain.Training
 import com.example.khuraak.domain.UserProfile
 import kotlin.math.roundToInt
 
-enum class Step { WELCOME, BASICS, ACTIVITY, GOAL, FOOD, KATORI }
+enum class Step { WELCOME, BASICS, ACTIVITY, TRAINING, GOAL, FOOD, KATORI }
 
 /** Answers being filled in. Text fields stay as strings until the user continues. */
 class OnboardingState(initial: UserProfile?) {
@@ -29,6 +30,7 @@ class OnboardingState(initial: UserProfile?) {
     var weight by mutableStateOf(initial?.weightKg?.let { formatKg(it) } ?: "")
 
     var activity by mutableStateOf(initial?.activity)
+    var training by mutableStateOf(initial?.training)
     var goal by mutableStateOf(initial?.goal)
     var diet by mutableStateOf(initial?.diet)
     var mealSource by mutableStateOf(initial?.mealSource)
@@ -39,7 +41,7 @@ class OnboardingState(initial: UserProfile?) {
 
     val steps: List<Step>
         get() = buildList {
-            add(Step.WELCOME); add(Step.BASICS); add(Step.ACTIVITY); add(Step.GOAL); add(Step.FOOD)
+            add(Step.WELCOME); add(Step.BASICS); add(Step.ACTIVITY); add(Step.TRAINING); add(Step.GOAL); add(Step.FOOD)
             if (mealSource == MealSource.HOME) add(Step.KATORI)
         }
 
@@ -98,6 +100,7 @@ class OnboardingState(initial: UserProfile?) {
         diet = diet!!,
         mealSource = mealSource!!,
         katori = if (mealSource == MealSource.HOME) katori else null,
+        training = training!!,
     )
 
     fun next() {

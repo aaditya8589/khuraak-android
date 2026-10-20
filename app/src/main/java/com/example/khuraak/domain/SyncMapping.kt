@@ -20,6 +20,7 @@ object SyncMapping {
         "diet_type" to dietCode(p.diet),
         "goal" to p.goal.name.lowercase(),
         "activity_level" to p.activity.name.lowercase(),
+        "training" to p.training.name.lowercase(),
         "meal_source" to mealSourceCode(p.mealSource),
     )
 
@@ -37,11 +38,12 @@ object SyncMapping {
             age = today.year - (row["birth_year"] as Number).toInt(),
             heightCm = (row["height_cm"] as Number).toDouble(),
             weightKg = weightKg,
-            activity = Activity.valueOf((row["activity_level"] as String).uppercase()),
+            activity = Activity.parse(row["activity_level"] as String),
             goal = Goal.valueOf((row["goal"] as String).uppercase()),
             diet = DietType.entries.first { dietCode(it) == row["diet_type"] },
             mealSource = MealSource.entries.first { mealSourceCode(it) == row["meal_source"] },
             katori = katoriMl?.let { ml -> KatoriSize.entries.minByOrNull { kotlin.math.abs(it.volumeMl - ml) } },
+            training = Training.parse(row["training"] as? String),
         ).takeIf { it.age >= TargetCalculator.MIN_AGE }
     } catch (e: RuntimeException) {
         null
