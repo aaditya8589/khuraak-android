@@ -25,6 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.khuraak.domain.Repeat
+import com.example.khuraak.domain.EntryEdit
+import com.example.khuraak.ui.log.PortionDialog
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,8 +69,23 @@ fun TodayScreen(
     weekCard: WeekReport?,
     onOpenWeek: (WeekReport) -> Unit,
     onCart: () -> Unit,
+    dishFor: (LogEntry) -> Dish,
+    gramsFor: (Dish, Double) -> Double,
+    onUpdate: (id: String, quantity: Double, unit: String, grams: Double, oil: OilLevel, slot: MealSlot?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var editing by remember { mutableStateOf<LogEntry?>(null) }
+    editing?.let { e ->
+        val dish = remember(e.id) { dishFor(e) }
+        PortionDialog(
+            dish = dish, gramsFor = gramsFor, onDismiss = { editing = null },
+            initialCount = EntryEdit.initialCount(e), initialGrams = EntryEdit.initialGrams(e),
+            initialOil = e.oil, confirmLabel = "Save", slot = e.slot,
+        ) { qty, unit, grams, oil, slot ->
+            editing = null
+            onUpdate(e.id, qty, unit, grams, oil, slot)
+        }
+    }
     val colors = MaterialTheme.colorScheme
     val kcalLeft = targets.calorieTarget - eaten.kcal.roundToInt()
     val proteinLeft = targets.proteinG - eaten.proteinG.roundToInt()
@@ -162,6 +180,7 @@ fun TodayScreen(
                 yesterday = yesterday.filter { it.slot == slot },
                 onCopyYesterday = { onCopyYesterday(slot) },
                 onSave = { name -> onSaveMeal(slot, name) },
+                onEdit = { editing = it },
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -196,6 +215,7 @@ private fun MealSection(
     yesterday: List<LogEntry>,
     onCopyYesterday: () -> Unit,
     onSave: (String) -> Unit,
+    onEdit: (LogEntry) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val kcal = items.sumOf { it.nutrients.kcal }.roundToInt()
@@ -237,7 +257,7 @@ private fun MealSection(
                     .background(colors.surfaceVariant).padding(start = 14.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).clickable { onEdit(e) }) {
                     Text(e.dishName, style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
                     Text(
                         Portion.describe(e.quantity, e.unit, e.grams) +

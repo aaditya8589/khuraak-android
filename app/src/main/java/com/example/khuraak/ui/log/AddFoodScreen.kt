@@ -175,73 +175,9 @@ fun AddFoodScreen(
     }
 
     picked?.let { dish ->
-        PortionDialog(dish, gramsFor, onDismiss = { picked = null }) { qty, unit, grams, oil ->
+        PortionDialog(dish, gramsFor, onDismiss = { picked = null }) { qty, unit, grams, oil, _ ->
             picked = null
             onAdd(dish, qty, unit, grams, oil)
         }
     }
-}
-
-@Composable
-private fun PortionDialog(
-    dish: Dish,
-    gramsFor: (Dish, Double) -> Double,
-    onDismiss: () -> Unit,
-    onConfirm: (quantity: Double, unit: String, grams: Double, oil: OilLevel) -> Unit,
-) {
-    var count by remember { mutableDoubleStateOf(1.0) }
-    var useGrams by remember { mutableStateOf(false) }
-    var gramsText by remember { mutableStateOf(gramsFor(dish, 1.0).roundToInt().toString()) }
-    var oil by remember { mutableStateOf(OilLevel.NORMAL) }
-
-    val grams = if (useGrams) gramsText.toDoubleOrNull() ?: 0.0 else gramsFor(dish, count)
-    val n = Portion.nutrients(dish, grams, oil)
-    val valid = grams in 1.0..3000.0
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(dish.name) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!useGrams) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(onClick = { if (count > 0.5) count -= 0.5 }) { Text("−") }
-                        Text(
-                            "${if (count % 1.0 == 0.0) count.toInt() else count} ${dish.unit}",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                        )
-                        OutlinedButton(onClick = { if (count < 20) count += 0.5 }) { Text("+") }
-                    }
-                } else {
-                    NumberField(gramsText, { gramsText = it }, "Amount", "g")
-                }
-                TextButton(onClick = { useGrams = !useGrams }) {
-                    Text(if (useGrams) "Use ${dish.unit} instead" else "Enter grams instead")
-                }
-                if (dish.hasFat) {
-                    Text("How much oil or ghee?", style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OilLevel.entries.forEach { lvl ->
-                            OptionCard(lvl.label, oil == lvl, { oil = lvl }, Modifier.weight(1f))
-                        }
-                    }
-                }
-                Row(Modifier.fillMaxWidth()) {
-                    Text("${n.kcal.roundToInt()} kcal", style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(16.dp))
-                    Text("${"%.1f".format(n.proteinG)} g protein · ${grams.roundToInt()} g",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.align(Alignment.CenterVertically))
-                }
-            }
-        },
-        confirmButton = {
-            Button(enabled = valid, onClick = {
-                if (useGrams) onConfirm(grams, "g", grams, oil) else onConfirm(count, dish.unit, grams, oil)
-            }) { Text("Add") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }

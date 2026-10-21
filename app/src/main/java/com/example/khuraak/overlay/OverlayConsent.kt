@@ -1,7 +1,9 @@
 package com.example.khuraak.overlay
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
@@ -23,6 +25,14 @@ object OverlayConsent {
     fun given(c: Context): Boolean = prefs(c).getBoolean("consent", false)
 
     fun setGiven(c: Context, value: Boolean) = prefs(c).edit().putBoolean("consent", value).apply()
+
+    /** False in the "share" version, which leaves the service out (see app/build.gradle.kts). */
+    fun available(c: Context): Boolean = try {
+        c.packageManager.getServiceInfo(ComponentName(c, CartWatcherService::class.java), 0)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
 
     fun serviceEnabled(c: Context): Boolean {
         val am = c.getSystemService(AccessibilityManager::class.java) ?: return false

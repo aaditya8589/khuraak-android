@@ -62,6 +62,9 @@ class MainActivity : ComponentActivity() {
                                 weekCard = vm.lastWeekCard(),
                                 onOpenWeek = { vm.openWeekReport(it.weekStart, fromToday = true) },
                                 onCart = vm::showCart,
+                                dishFor = vm::dishFor,
+                                gramsFor = vm::gramsFor,
+                                onUpdate = vm::updateEntry,
                                 modifier = content,
                             )
                         }
@@ -78,6 +81,7 @@ class MainActivity : ComponentActivity() {
                             onCount = vm::changeCartCount,
                             onRemove = vm::removeFromCart,
                             onCorrect = vm::correctCartItem,
+                            overlayAvailable = vm.overlayAvailable,
                             overlayConsent = vm.overlayConsent,
                             overlayEnabled = vm.overlayEnabled,
                             onAgreeOverlay = vm::agreeToOverlay,

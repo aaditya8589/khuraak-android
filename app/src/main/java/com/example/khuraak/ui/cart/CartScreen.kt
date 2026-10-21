@@ -61,6 +61,7 @@ fun CartScreen(
     onRemove: (String) -> Unit,
     onCorrect: (id: String, packG: Double, kcal: Double, protein: Double, sugar: Double?) -> Unit,
     onClear: () -> Unit,
+    overlayAvailable: Boolean,
     overlayConsent: Boolean,
     overlayEnabled: Boolean,
     onAgreeOverlay: () -> Unit,
@@ -96,11 +97,13 @@ fun CartScreen(
 
         val clipboard = LocalClipboardManager.current
         var copied by remember { mutableStateOf(false) }
-        OverlayCard(overlayConsent, overlayEnabled, onTurnOn = {
-            if (overlayConsent) onOverlaySettings() else explaining = true
-        }, onSettings = onOverlaySettings, onCopyReport = {
-            clipboard.setText(AnnotatedString(bubbleReport())); copied = true
-        }, copied = copied)
+        if (overlayAvailable) {
+            OverlayCard(overlayConsent, overlayEnabled, onTurnOn = {
+                if (overlayConsent) onOverlaySettings() else explaining = true
+            }, onSettings = onOverlaySettings, onCopyReport = {
+                clipboard.setText(AnnotatedString(bubbleReport())); copied = true
+            }, copied = copied)
+        }
 
         Button(
             onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },

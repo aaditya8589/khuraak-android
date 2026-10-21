@@ -215,6 +215,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var overlayEnabled: Boolean by mutableStateOf(false)
         private set
+    /** The cart bubble exists only in the "full" version of the app. */
+    val overlayAvailable: Boolean = com.example.khuraak.overlay.OverlayConsent.available(getApplication<Application>())
 
     fun refreshOverlay() {
         overlayConsent = com.example.khuraak.overlay.OverlayConsent.given(getApplication<Application>())
@@ -375,6 +377,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         logStore.save(date, entries)
         logStore.markDirty(date)
         items.forEach { logStore.markRecent(it.dishId) }
+        syncNow()
+    }
+
+    /** The dish a logged item came from; falls back to the item's own values if the dish is gone. */
+    fun dishFor(e: LogEntry): Dish = dishes.dishes.firstOrNull { it.id == e.dishId }
+        ?: products.saved().firstOrNull { it.dishId == e.dishId }?.toDish()
+        ?: com.example.khuraak.domain.EntryEdit.fallbackDish(e)
+
+    /** Change a logged item's amount, oil or meal. Same id, so sync updates the existing row. */
+    fun updateEntry(id: String, quantity: Double, unit: String, grams: Double, oil: OilLevel, slot: MealSlot?) {
+        val old = entries.firstOrNull { it.id == id } ?: return
+        val updated = com.example.khuraak.domain.EntryEdit.edit(old, dishFor(old), quantity, unit, grams, oil, slot ?: old.slot)
+        entries = entries.map { if (it.id == id) updated else it }
+        logStore.save(date, entries)
+        logStore.markDirty(date)
         syncNow()
     }
 
