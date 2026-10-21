@@ -1,0 +1,4 @@
+<resources>
+    <string name="cart_watcher_label">Khuraak cart score</string>
+    <string name="cart_watcher_description">Shows a Khuraak score for your grocery cart while you shop in Zepto, Blinkit or Instamart. It reads the product names, pack sizes and quantities on those apps\' cart screens. Everything stays on your phone, and Khuraak never taps or changes anything in those apps.</string>
+</resources>

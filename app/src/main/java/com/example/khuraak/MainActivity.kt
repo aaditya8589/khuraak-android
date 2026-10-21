@@ -78,6 +78,11 @@ class MainActivity : ComponentActivity() {
                             onCount = vm::changeCartCount,
                             onRemove = vm::removeFromCart,
                             onCorrect = vm::correctCartItem,
+                            overlayConsent = vm.overlayConsent,
+                            overlayEnabled = vm.overlayEnabled,
+                            onAgreeOverlay = vm::agreeToOverlay,
+                            onOverlaySettings = vm::openOverlaySettings,
+                            bubbleReport = vm::bubbleReport,
                             onClear = vm::clearCart,
                             onBack = vm::closeCart,
                             modifier = content,
@@ -179,5 +184,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         vm.refreshDay()   // opening the app on a new day shows a fresh log
         vm.syncNow()
+        vm.refreshOverlay()    // the user may have just turned the cart bubble on or off in Settings
     }
 }

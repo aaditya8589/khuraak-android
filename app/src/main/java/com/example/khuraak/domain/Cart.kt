@@ -60,9 +60,21 @@ object CartReader {
     private val NOISE_WORDS = setOf("delivery", "deliver", "delivered", "bill", "total", "subtotal", "coupon", "coupons",
         "saved", "save", "savings", "tip", "item", "items", "checkout", "proceed", "pay", "offer", "offers", "apply",
         "cart", "minute", "minutes", "mins", "address", "handling", "fee", "fees", "gst", "instamart", "blinkit", "zepto",
-        "bigbasket", "swiggy", "login", "cancel", "cancellation", "policy", "charges", "charge", "donate", "gift",
+        "bigbasket", "swiggy", "login", "cancel", "cancellation", "policy", "charges", "charge", "donate", "wishlist",
         "wallet", "upi", "schedule", "cashback", "coins", "z", "member", "club", "priority", "support", "locked",
         "earn", "redeemed", "membership", "options")
+    /** Payment and checkout words that always mean app text, even next to a product word ("slice UPI"). */
+    private val STRONG_NOISE = setOf("upi", "wallet", "payment", "pay", "paytm", "gpay", "phonepe", "coupon", "coupons",
+        "cashback", "emi", "card", "simpl", "lazypay", "cod")
+    /** Buttons on suggestion rows ("Special deals", "You might also like"): items not in the cart. */
+    private val ADD_BUTTONS = setOf("add", "+ add", "add +", "+add", "add+")
+    /** Phrases that mark a suggestion or app text even when a food is named ("Knorr Sauce is available for ₹99"). */
+    private val STRONG_PHRASES = listOf("available for", "add to cart", "out of stock", "you might also like",
+        "frequently bought", "notify me", "sold out")
+    /** Accessibility labels of − and + buttons, when the quantity number itself isn't exposed. */
+    private val STEPPER_LABELS = Regex("^[−\\-+]$|^(decrease|increase|remove|reduce|minus|plus)\\b.*|.*\\b(quantity|qty)\\b.*",
+        RegexOption.IGNORE_CASE)
+    private val QTY_IN_LABEL = Regex("(?:quantity|qty)\\D{0,6}(\\d{1,2})", RegexOption.IGNORE_CASE)
     private val NOISE_PHRASES = listOf("add more", "you save", "feeding india", "to pay", "view all", "select delivery")
 
     /** Pack weight in grams (ml counted as g) and count multiplier, from text like "500 ml", "2 x 200 g", "6 pcs". */
@@ -88,11 +100,17 @@ object CartReader {
         else -> v
     }
 
+    /**
+     * App text (bill, delivery, coupons), not a product. A line naming a known food is never noise,
+     * even with a word like "gift" or "offer" in it ("Ferrero Rocher Chocolate Gift Pack").
+     */
     private fun isNoise(line: String): Boolean {
         val l = line.lowercase()
         if (PRICE.containsMatchIn(l) || l.count { it.isLetter() } < 3) return true
         val words = l.split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
-        return words.any { it in NOISE_WORDS } || NOISE_PHRASES.any { l.contains(it) }
+        if (words.any { it in STRONG_NOISE } || STRONG_PHRASES.any { l.contains(it) }) return true
+        val looksLikeUi = words.any { it in NOISE_WORDS } || NOISE_PHRASES.any { l.contains(it) }
+        return looksLikeUi && Groceries.classify(line) == null
     }
 
     /** Builds an item from a product name (typed, or read from a screenshot). Null if the type isn't known. */
@@ -122,6 +140,19 @@ object CartReader {
             CartSource.SCANNED, sizeGuessed = p.packG == null)
     }
 
+    private val PRICE_TOKEN = Regex("(₹|rs\\.?)\\s*\\d+(?:[.,]\\d+)?", RegexOption.IGNORE_CASE)
+
+    /**
+     * Fallback when each cart row arrives as a single text, e.g. "Amul Taaza Milk 1 pack (500 ml) ₹27".
+     * Prices are dropped; a row needs a known grocery and a size to count.
+     */
+    fun fromRows(rows: List<String>, newId: () -> String): List<CartItem> = rows.mapNotNull { row ->
+        val t = fixOcr(PRICE_TOKEN.replace(row, " "))
+        if (!SIZE.containsMatchIn(t) || t.count { it.isLetter() } < 6) return@mapNotNull null
+        if (isNoise(PRICE_TOKEN.replace(row, " "))) return@mapNotNull null
+        item(newId(), row.replace(PRICE_TOKEN, "").trim(), CartSource.SCREENSHOT)
+    }
+
     /** OCR often reads "ml" as "mI" or "m1"; fix that before looking for sizes. */
     private fun fixOcr(t: String) = t.lowercase().replace(Regex("(\\d)\\s*m[i1|]\\b"), "$1 ml")
 
@@ -135,19 +166,28 @@ object CartReader {
      * - Size comes from the next size line ("1 pack (500 ml)"), quantity from the stepper on the same row.
      * Returns the items and product-looking names that weren't recognised.
      */
-    fun fromScreenshot(lines: List<OcrLine>, newId: () -> String): Pair<List<CartItem>, List<String>> {
+    fun fromScreenshot(
+        lines: List<OcrLine>,
+        /** Live reading (bubble): only rows with a quantity control count, so suggestions never do. */
+        requireStepper: Boolean = false,
+        newId: () -> String,
+    ): Pair<List<CartItem>, List<String>> {
         val all = lines.filter { it.text.isNotBlank() }
         if (all.isEmpty()) return emptyList<CartItem>() to emptyList()
         val heights = all.map { it.height }.sorted()
         val medianH = heights[heights.size / 2].coerceAtLeast(1)
         var usable = all.filter { it.height >= 0.6 * medianH }
-        val sizeLefts = usable.filter { isSizeLine(it.text) }.map { it.left }.sorted()
-        val textLeft = sizeLefts.getOrNull(sizeLefts.size / 2)
+        // The cart's text column: where most size lines start (rows line up; carousel cards don't).
+        // Ties go to the leftmost column.
+        val sizeLefts = usable.filter { isSizeLine(it.text) }.map { it.left }
+        val textLeft = sizeLefts.groupBy { l -> sizeLefts.count { kotlin.math.abs(it - l) <= 20 } }
+            .maxByOrNull { it.key }?.value?.minOrNull()
         if (textLeft != null) usable = usable.filter { it.left >= textLeft - 40 }
         val sorted = usable.sortedWith(compareBy({ it.centerY }, { it.left }))
         val col = textLeft ?: sorted.minOf { it.left }
         fun inColumn(l: OcrLine) = kotlin.math.abs(l.left - col) <= 40
         fun isStepper(l: OcrLine) = STEPPER.matches(l.text.trim())
+        fun isStepperControl(l: OcrLine) = isStepper(l) || STEPPER_LABELS.matches(l.text.trim())
 
         val items = mutableListOf<CartItem>()
         val unknown = mutableListOf<String>()
@@ -189,11 +229,21 @@ object CartReader {
                 if (sizeLine != null && name !in unknown) unknown += name
                 i = k; continue
             }
+            fun onRow(l: OcrLine) = !inColumn(l) && l.centerY >= top - medianH && l.centerY <= bottom + medianH / 2
+            // A suggestion with an ADD button isn't in the cart.
+            if (sorted.any { onRow(it) && it.text.trim().lowercase() in ADD_BUTTONS }) { i = k; continue }
             // Quantity: the stepper number on this item's row (it may sit a little above the name).
-            val count = sorted.filter { !inColumn(it) && isStepper(it) && it.centerY >= top - medianH && it.centerY <= bottom + medianH / 2 }
+            val stepped = sorted.filter { onRow(it) && isStepper(it) }
                 .minByOrNull { kotlin.math.abs(it.centerY - nameLines.first().centerY) }
-                ?.let { STEPPER.find(it.text.trim())?.groupValues?.get(1)?.toIntOrNull() }?.takeIf { it in 1..20 } ?: 1
-            item(newId(), name, CartSource.SCREENSHOT, count, sizeLine?.text?.let(::fixOcr) ?: "")?.let { items += it }
+                ?.let { STEPPER.find(it.text.trim())?.groupValues?.get(1)?.toIntOrNull() }?.takeIf { it in 1..20 }
+            val labelled = sorted.filter { onRow(it) && isStepperControl(it) }
+            val fromLabel = labelled.firstNotNullOfOrNull { QTY_IN_LABEL.find(it.text)?.groupValues?.get(1)?.toIntOrNull() }
+            val hasControl = stepped != null || labelled.isNotEmpty()
+            if (requireStepper && !hasControl) { i = k; continue }
+            // A cart row has a quantity control or a pack size; a stray line ("slice UPI") has neither.
+            if (!hasControl && sizeLine == null) { i = k; continue }
+            val qty = stepped ?: fromLabel?.takeIf { it in 1..20 }
+            item(newId(), name, CartSource.SCREENSHOT, qty ?: 1, sizeLine?.text?.let(::fixOcr) ?: "")?.let { items += it }
             i = k
         }
         return items to unknown.take(6)

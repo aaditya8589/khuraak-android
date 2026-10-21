@@ -167,4 +167,92 @@ class CartTest {
         val n = fixed.per100g
         assertEquals(289.0, 4 * n.proteinG + 4 * n.carbsG + 9 * n.fatG, 3.0)
     }
+
+    @Test fun rowsAsSingleTexts() {
+        var k = 0
+        val items = CartReader.fromRows(listOf(
+            "Amul Taaza Toned Fresh Milk 1 pack (500 ml) ₹27",
+            "Lay's Classic Salted 52 g ₹20",
+            "Item total ₹47",
+            "Harpic Toilet Cleaner 500 ml ₹99",
+        )) { "r${k++}" }
+        assertEquals(listOf("milk", "chips"), items.map { it.categoryId })
+        assertEquals(listOf(500.0, 52.0), items.map { it.packG })
+        assertTrue(items.none { it.name.contains("₹") })
+    }
+
+    /** Laid out like the Zepto checkout screen with a Ferrero Rocher gift pack. */
+    @Test fun giftPackIsReadAndScoresLow() {
+        fun l(t: String, left: Int, top: Int, h: Int = 30) = OcrLine(t, left, top, left + 18 * t.length, top + h)
+        val lines = listOf(
+            l("Checkout", 128, 112), l("Share", 600, 112), l("Special deal for you!", 48, 232, 36),
+            l("Origami So Soft Face", 243, 345), l("Tissue Box - (Festiv...", 243, 380), l("₹49 ₹100", 243, 415),
+            l("ADD", 546, 380), l("Yay! Special deal unlocked. Add this item", 128, 505), l("to your cart", 128, 538),
+            l("Free delivery in 13 minutes", 136, 665, 36), l("Shipment of 3 items", 136, 708),
+            l("Ferrero Rocher", 219, 798), l("Chocolate Gift Pack (...", 219, 832), l("1", 600, 812),
+            l("300 g (24 pcs)", 219, 868), l("₹949 ₹779", 545, 868), l("Move to wishlist", 219, 898, 24),
+            l("Amul Taaza Toned", 219, 995), l("Milk", 219, 1029), l("1", 600, 1009), l("500 ml", 219, 1065),
+            l("₹29", 622, 1065), l("Move to wishlist", 219, 1095, 24),
+            l("Amul Blend Diced", 219, 1192), l("Cheese", 219, 1226), l("1", 600, 1206), l("200 g", 219, 1262),
+            l("₹125", 616, 1262), l("Move to wishlist", 219, 1292, 24),
+            l("Delivering to Home", 96, 1355), l("Change", 596, 1372), l("PAY USING", 64, 1468),
+            l("₹946", 298, 1475), l("TOTAL", 298, 1510, 22), l("Place Order", 455, 1488, 36),
+        )
+        var k = 0
+        val (items, unknown) = CartReader.fromScreenshot(lines) { "f${k++}" }
+        assertEquals(listOf("chocolate", "milk", "cheese"), items.map { it.categoryId })
+        assertEquals(listOf(300.0, 500.0, 200.0), items.map { it.packG })
+        assertTrue(unknown.isEmpty())
+        val s = CartScorer.score(items, targets, Goal.CUT, DietType.VEG)!!
+        assertTrue("score ${s.score}", s.score < 50)
+        assertTrue(s.swaps.first().text.startsWith("Ferrero"))
+    }
+
+    /** Zepto checkout with a "Special deals" suggestion (ADD button) and "slice UPI" as payment method. */
+    @Test fun ignoresSuggestionsAndPaymentMethod() {
+        fun l(t: String, left: Int, top: Int, h: Int = 30) = OcrLine(t, left, top, left + 18 * t.length, top + h)
+        val lines = listOf(
+            l("Special deals for you!", 48, 240, 36),
+            l("Open Secret", 243, 352), l("No Maida H...", 243, 386), l("₹26 ₹45", 243, 420), l("ADD", 442, 386),
+            l("Ferrero Rocher", 219, 798), l("Chocolate Gift Pack (24 pieces)", 219, 832), l("1", 600, 812),
+            l("300 g (24 pcs)", 219, 868), l("₹949 ₹779", 545, 868), l("Move to wishlist", 219, 898, 24),
+            l("Amul Taaza Toned", 219, 995), l("Milk", 219, 1029), l("1", 600, 1009), l("500 ml", 219, 1065),
+            l("₹29", 622, 1065),
+            l("PAY USING", 64, 1468), l("slice UPI", 16, 1508), l("₹891", 298, 1475), l("Place Order", 455, 1488, 36),
+        )
+        var k = 0
+        val (items, _) = CartReader.fromScreenshot(lines) { "p${k++}" }
+        assertEquals(listOf("chocolate", "milk"), items.map { it.categoryId })
+        // Even inside the product column, a payment line is never an item.
+        val (again, _) = CartReader.fromScreenshot(lines + l("slice UPI", 219, 1300)) { "q${k++}" }
+        assertEquals(2, again.size)
+    }
+
+    /** Live reading of the Zepto checkout: "You might also like" cards expose hidden descriptions. */
+    @Test fun liveReadingTakesOnlyRowsWithQuantity() {
+        fun l(t: String, left: Int, top: Int, h: Int = 30) = OcrLine(t, left, top, left + 18 * t.length, top + h)
+        val lines = listOf(
+            l("Free delivery in 8 minutes", 136, 455, 36), l("Shipment of 3 items", 136, 498),
+            l("Ferrero Rocher", 219, 588), l("Chocolate Gift Pack (...", 219, 622), l("1", 600, 602),
+            l("300 g (24 pcs)", 219, 658), l("₹949 ₹724", 545, 658), l("Move to wishlist", 219, 688, 24),
+            l("Amul Taaza Toned", 219, 785), l("Milk", 219, 819), l("1", 600, 799), l("500 ml", 219, 855), l("₹29", 622, 855),
+            l("Amul Blend Diced", 219, 982), l("Cheese", 219, 1016), l("1", 600, 996), l("200 g", 219, 1052), l("₹125", 616, 1052),
+            l("You might also like", 48, 1195, 36),
+            // carousel cards: hidden descriptions with a name and size, but no quantity control
+            l("Knorr Pizza & Pasta Sauce is available for ₹99, 200 g", 262, 1260), l("200 g", 262, 1300),
+            l("Hershey's Cookies n Creme White Chocolate Bar 38 g", 477, 1260), l("38 g", 477, 1300),
+        )
+        var k = 0
+        val (items, _) = CartReader.fromScreenshot(lines, requireStepper = true) { "v${k++}" }
+        assertEquals(listOf("chocolate", "milk", "cheese"), items.map { it.categoryId })
+    }
+
+    @Test fun quantityFromButtonLabels() {
+        fun l(t: String, left: Int, top: Int, h: Int = 30) = OcrLine(t, left, top, left + 18 * t.length, top + h)
+        // Some apps expose only "Decrease quantity" / "Quantity 2" labels instead of a bare number.
+        val lines = listOf(l("Paneer Malai", 219, 600), l("200 g", 219, 640), l("Decrease quantity", 560, 605),
+            l("Quantity 2", 600, 605), l("Increase quantity", 640, 605))
+        val (items, _) = CartReader.fromScreenshot(lines, requireStepper = true) { "b" }
+        assertEquals(2, items.single().count)
+    }
 }

@@ -208,7 +208,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var cartBusy: Boolean by mutableStateOf(false)
         private set
 
-    fun showCart() { cartNote = null; screen = Screen.Cart }
+    fun showCart() { cartNote = null; refreshOverlay(); screen = Screen.Cart }
+
+    /** Cart bubble inside grocery apps: consent given in Khuraak and service on in Settings. */
+    var overlayConsent: Boolean by mutableStateOf(com.example.khuraak.overlay.OverlayConsent.given(getApplication<Application>()))
+        private set
+    var overlayEnabled: Boolean by mutableStateOf(false)
+        private set
+
+    fun refreshOverlay() {
+        overlayConsent = com.example.khuraak.overlay.OverlayConsent.given(getApplication<Application>())
+        overlayEnabled = com.example.khuraak.overlay.OverlayConsent.serviceEnabled(getApplication<Application>())
+    }
+
+    /** After the user agrees to the explanation: remember it and open Accessibility settings. */
+    fun agreeToOverlay() {
+        com.example.khuraak.overlay.OverlayConsent.setGiven(getApplication<Application>(), true)
+        overlayConsent = true
+        com.example.khuraak.overlay.OverlayConsent.openSettings(getApplication<Application>())
+    }
+
+    fun bubbleReport(): String = com.example.khuraak.overlay.BubbleDiagnostics.report(
+        getApplication<Application>(), overlayConsent, overlayEnabled)
+
+    fun openOverlaySettings() = com.example.khuraak.overlay.OverlayConsent.openSettings(getApplication<Application>())
 
     val cartScore: CartScore?
         get() {

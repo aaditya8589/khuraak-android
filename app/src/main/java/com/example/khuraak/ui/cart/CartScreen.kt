@@ -36,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.example.khuraak.domain.CartItem
 import com.example.khuraak.domain.CartScore
@@ -59,6 +61,11 @@ fun CartScreen(
     onRemove: (String) -> Unit,
     onCorrect: (id: String, packG: Double, kcal: Double, protein: Double, sugar: Double?) -> Unit,
     onClear: () -> Unit,
+    overlayConsent: Boolean,
+    overlayEnabled: Boolean,
+    onAgreeOverlay: () -> Unit,
+    onOverlaySettings: () -> Unit,
+    bubbleReport: () -> String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -68,6 +75,7 @@ fun CartScreen(
     var typed by remember { mutableStateOf("") }
     var reading by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<CartItem?>(null) }
+    var explaining by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             reading = true
@@ -85,6 +93,14 @@ fun CartScreen(
         Text("Cart check", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
         Text("Score your Blinkit, Zepto or Instamart cart against your goal before you pay.",
             style = MaterialTheme.typography.bodyMedium, color = colors.onBackground.copy(alpha = 0.7f))
+
+        val clipboard = LocalClipboardManager.current
+        var copied by remember { mutableStateOf(false) }
+        OverlayCard(overlayConsent, overlayEnabled, onTurnOn = {
+            if (overlayConsent) onOverlaySettings() else explaining = true
+        }, onSettings = onOverlaySettings, onCopyReport = {
+            clipboard.setText(AnnotatedString(bubbleReport())); copied = true
+        }, copied = copied)
 
         Button(
             onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -138,11 +154,68 @@ fun CartScreen(
         }
     }
 
+    if (explaining) {
+        OverlayDisclosure(onAgree = { explaining = false; onAgreeOverlay() }, onDismiss = { explaining = false })
+    }
+
     editing?.let { item ->
         LabelDialog(item, onSave = { pack, kcal, protein, sugar ->
             onCorrect(item.id, pack, kcal, protein, sugar); editing = null
         }, onDismiss = { editing = null })
     }
+}
+
+/** Live score inside Zepto, Blinkit and Instamart. */
+@Composable
+private fun OverlayCard(
+    consent: Boolean, enabled: Boolean, onTurnOn: () -> Unit, onSettings: () -> Unit,
+    onCopyReport: () -> Unit, copied: Boolean,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.primary.copy(alpha = 0.12f)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(if (consent && enabled) "Cart bubble is on" else "Score carts right inside Zepto",
+            style = MaterialTheme.typography.titleMedium, color = colors.onBackground)
+        Text(
+            if (consent && enabled) "Open your cart in Zepto, Blinkit or Instamart and a Khuraak score bubble appears. " +
+                "Tap it for swaps; it updates as you change the cart."
+            else "A small Khuraak bubble shows your cart's score and swaps while you shop in Zepto, Blinkit or " +
+                "Instamart. No screenshots needed.",
+            style = MaterialTheme.typography.bodyMedium, color = colors.onBackground.copy(alpha = 0.75f),
+        )
+        if (consent && enabled) Row {
+            TextButton(onClick = onSettings) { Text("Turn off in Settings") }
+            TextButton(onClick = onCopyReport) { Text(if (copied) "Report copied" else "Copy bubble report") }
+        }
+        else TextButton(onClick = onTurnOn) { Text(if (consent) "Finish turning it on ›" else "Turn on ›") }
+    }
+}
+
+/** Shown before sending the user to Accessibility settings (Google Play's prominent disclosure). */
+@Composable
+private fun OverlayDisclosure(onAgree: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Let Khuraak read your grocery cart?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("To score your cart inside Zepto, Blinkit and Instamart (Swiggy), Khuraak uses Android's " +
+                    "Accessibility service to read the text on those apps' cart screens: product names, pack sizes " +
+                    "and quantities.")
+                Text("• It only works in those three apps, and the bubble only appears on cart screens.")
+                Text("• Everything stays on your phone. What it reads isn't uploaded, saved or shared.")
+                Text("• Khuraak never taps, adds or removes anything. You make every change yourself.")
+                Text("• You can turn it off any time in Settings → Accessibility.")
+                Text("Next, Android opens Accessibility settings. Find \"Khuraak cart score\" (it may be under " +
+                    "\"Downloaded apps\" or \"Installed apps\") and turn it on.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = onAgree) { Text("I agree, turn it on") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
+    )
 }
 
 @Composable
