@@ -2,6 +2,7 @@ package com.example.khuraak.ui.today
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,7 +58,8 @@ fun TodayScreen(
     proteinIdeas: List<Dish>,
     onAdd: (MealSlot) -> Unit,
     onRemove: (String) -> Unit,
-    onTargets: () -> Unit,
+    onMenu: () -> Unit,
+    onCart: () -> Unit,
     signedIn: Boolean,
     onAccount: () -> Unit,
     trend: List<TrendPoint>,
@@ -68,7 +70,6 @@ fun TodayScreen(
     onSaveMeal: (MealSlot, String) -> Unit,
     weekCard: WeekReport?,
     onOpenWeek: (WeekReport) -> Unit,
-    onCart: () -> Unit,
     dishFor: (LogEntry) -> Dish,
     gramsFor: (Dish, Double) -> Double,
     onUpdate: (id: String, quantity: Double, unit: String, grams: Double, oil: OilLevel, slot: MealSlot?) -> Unit,
@@ -112,19 +113,23 @@ fun TodayScreen(
     val kcalLeft = targets.calorieTarget - eaten.kcal.roundToInt()
     val proteinLeft = targets.proteinG - eaten.proteinG.roundToInt()
 
+    Box(modifier.fillMaxSize()) {
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.IconButton(onClick = onMenu, modifier = Modifier.padding(end = 4.dp)) {
+                Text("☰", style = MaterialTheme.typography.headlineSmall, color = colors.onBackground)
+            }
             Column(Modifier.weight(1f)) {
                 Text("Today", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
                 Text(date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onBackground.copy(alpha = 0.6f))
             }
-            TextButton(onClick = onCart) { Text("Cart") }
-            TextButton(onClick = onTargets) { Text("Targets") }
-            TextButton(onClick = onAccount) { Text(if (signedIn) "Account" else "Sign in") }
+            androidx.compose.material3.IconButton(onClick = onCart) {
+                Text("🛒", style = MaterialTheme.typography.headlineSmall)
+            }
         }
 
         if (!signedIn && entries.isNotEmpty()) {
@@ -220,19 +225,6 @@ fun TodayScreen(
 
         WeightCard(trend, onLogWeight, onProgress, ask = askWeight, onAsked = onWeightAsked)
 
-        // Cravings → healthy recipe chat
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.primary.copy(alpha = 0.12f))
-                .clickable(onClick = onChat).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Craving something?", style = MaterialTheme.typography.titleMedium, color = colors.onBackground)
-                Text("Chatpata, meetha, crunchy… get a healthy recipe that fits your goal.",
-                    style = MaterialTheme.typography.bodyMedium, color = colors.onBackground.copy(alpha = 0.7f))
-            }
-            Text("Ask ›", style = MaterialTheme.typography.titleMedium, color = colors.primary)
-        }
 
         MealSlot.entries.forEach { slot ->
             MealSection(
@@ -243,7 +235,18 @@ fun TodayScreen(
                 onEdit = { editing = it },
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(88.dp))   // room so the last meal isn't hidden under the Ask button
+    }
+
+    // Stays in place while Today scrolls underneath.
+    androidx.compose.material3.ExtendedFloatingActionButton(
+        onClick = onChat,
+        icon = { Text("💬") },
+        text = { Text("Ask Khuraak") },
+        containerColor = colors.primary,
+        contentColor = colors.onPrimary,
+        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+    )
     }
 }
 

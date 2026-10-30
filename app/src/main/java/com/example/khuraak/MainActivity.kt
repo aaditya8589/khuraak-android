@@ -1,6 +1,17 @@
 package com.example.khuraak
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.khuraak.domain.WeeklyReports
+import com.example.khuraak.ui.nav.AppDrawer
+import com.example.khuraak.ui.nav.Dest
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 import android.os.Bundle
 import com.example.khuraak.reminders.ReminderScheduler
 import com.example.khuraak.ui.reminders.RemindersScreen
@@ -35,6 +46,22 @@ class MainActivity : ComponentActivity() {
         openFromReminder(intent)
         setContent {
             KhuraakTheme {
+                val drawer = rememberDrawerState(DrawerValue.Closed)
+                val scope = rememberCoroutineScope()
+                // The ☰ menu is opened from Today; other screens have their own back button.
+                BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+                ModalNavigationDrawer(
+                    drawerState = drawer,
+                    gesturesEnabled = vm.screen == Screen.Today || drawer.isOpen,
+                    drawerContent = {
+                        ModalDrawerSheet {
+                            AppDrawer(vm.signedInEmail, current = if (vm.screen == Screen.Today) Dest.TODAY else null) { d ->
+                                scope.launch { drawer.close() }
+                                go(d)
+                            }
+                        }
+                    },
+                ) {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     val content = Modifier.padding(innerPadding)
                     val profile = vm.profile
@@ -57,7 +84,8 @@ class MainActivity : ComponentActivity() {
                                 proteinIdeas = vm.proteinSuggestions(),
                                 onAdd = vm::openAddFood,
                                 onRemove = vm::removeEntry,
-                                onTargets = vm::showTargets,
+                                onMenu = { scope.launch { drawer.open() } },
+                                onCart = vm::showCart,
                                 signedIn = vm.signedIn,
                                 onAccount = vm::openAccount,
                                 trend = vm.trend,
@@ -68,7 +96,6 @@ class MainActivity : ComponentActivity() {
                                 onSaveMeal = vm::saveMeal,
                                 weekCard = vm.lastWeekCard(),
                                 onOpenWeek = { vm.openWeekReport(it.weekStart, fromToday = true) },
-                                onCart = vm::showCart,
                                 dishFor = vm::dishFor,
                                 gramsFor = vm::gramsFor,
                                 onUpdate = vm::updateEntry,
@@ -238,7 +265,24 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                }
             }
+        }
+    }
+
+    /** Menu destinations. */
+    private fun go(d: Dest) {
+        when (d) {
+            Dest.TODAY -> vm.showToday()
+            Dest.PROGRESS -> vm.showProgress()
+            Dest.WEEK -> vm.openWeekReport(WeeklyReports.weekStart(LocalDate.now()), fromToday = true)
+            Dest.CHAT -> vm.showChat()
+            Dest.CART -> vm.showCart()
+            Dest.SUPPLEMENTS -> vm.showSupplements()
+            Dest.TARGETS -> vm.showTargets()
+            Dest.REMINDERS -> vm.showReminders()
+            Dest.DETAILS -> vm.editProfile()
+            Dest.ACCOUNT -> vm.openAccount()
         }
     }
 
