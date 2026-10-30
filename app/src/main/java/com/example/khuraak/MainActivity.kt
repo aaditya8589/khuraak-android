@@ -1,6 +1,13 @@
 package com.example.khuraak
 
 import android.content.Intent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.example.khuraak.ui.intro.IntroScreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
@@ -42,10 +49,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         ReminderScheduler.reschedule(this)     // make sure the next reminder alarm is set
+        // Opening animation on a fresh start; skipped when a reminder was tapped (go straight to the meal).
+        val playIntro = savedInstanceState == null && intent?.getStringExtra(EXTRA_OPEN) == null
         // Also when Android had closed the app in the background (then the activity is being restored).
         openFromReminder(intent)
         setContent {
             KhuraakTheme {
+                var intro by rememberSaveable { mutableStateOf(playIntro) }
+                Crossfade(targetState = intro, animationSpec = tween(300), label = "intro") { showIntro ->
+                if (showIntro) {
+                    IntroScreen(onDone = { intro = false })
+                } else {
                 val drawer = rememberDrawerState(DrawerValue.Closed)
                 val scope = rememberCoroutineScope()
                 // The ☰ menu is opened from Today; other screens have their own back button.
@@ -264,6 +278,8 @@ class MainActivity : ComponentActivity() {
                             modifier = content,
                         )
                     }
+                }
+                }
                 }
                 }
             }
