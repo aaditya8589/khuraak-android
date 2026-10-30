@@ -15,6 +15,10 @@ import com.example.khuraak.domain.OcrLine
 import com.example.khuraak.domain.TargetCalculator
 import java.util.UUID
 import kotlin.math.roundToInt
+import java.time.LocalDate
+import com.example.khuraak.data.LogStore
+import com.example.khuraak.domain.CartToday
+import com.example.khuraak.domain.TodayStatus
 
 /**
  * Reads the cart screen of Zepto, Blinkit and Instamart and shows the Khuraak score bubble.
@@ -121,8 +125,16 @@ class CartWatcherService : AccessibilityService() {
         val targets = TargetCalculator.compute(profile, store.maintenanceOverride())
         val score = CartScorer.score(items, targets, profile.goal, profile.diet)
         if (firstScore == null && score != null) firstScore = score.score
+        // What's been eaten today, so the bubble can say what this cart means for today.
+        val eaten = LogStore(this).load(LocalDate.now())
+        val today = TodayStatus(
+            kcalLeft = targets.calorieTarget - eaten.sumOf { it.nutrients.kcal }.roundToInt(),
+            proteinLeft = targets.proteinG - eaten.sumOf { it.nutrients.proteinG }.roundToInt(),
+            calorieTarget = targets.calorieTarget,
+        )
         bubble?.show(score, firstScore, items.size,
-            items.map { "${it.name.take(40)} · ${it.packG.roundToInt()} g × ${it.count}" })
+            items.map { "${it.name.take(40)} · ${it.packG.roundToInt()} g × ${it.count}" },
+            CartToday.tips(items, today, profile.diet))
         misses = 0
         handler.removeCallbacks(watchLeave)
         handler.postDelayed(watchLeave, LEAVE_CHECK_MS)

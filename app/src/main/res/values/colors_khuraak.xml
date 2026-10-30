@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brand colours for the window and splash screen (same as ui/theme/Color.kt). -->
+<resources>
+    <color name="khuraak_saffron">#FFA84D09</color>
+    <color name="khuraak_paper">#FFFBF7F1</color>
+    <color name="khuraak_paper_dark">#FF17130F</color>
+</resources>

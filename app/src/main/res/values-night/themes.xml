@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark mode: dark window from the first frame. -->
+    <style name="Theme.Khuraak" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/khuraak_paper_dark</item>
+    </style>
+</resources>

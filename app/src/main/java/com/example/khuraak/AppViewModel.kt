@@ -362,6 +362,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openOverlaySettings() = com.example.khuraak.overlay.OverlayConsent.openSettings(getApplication<Application>())
 
+    /** Notes on what this cart means for today, from today's log. */
+    val cartToday: List<String>
+        get() {
+            val p = profile ?: return emptyList()
+            val t = targets ?: return emptyList()
+            return com.example.khuraak.domain.CartToday.tips(cart,
+                com.example.khuraak.domain.TodayStatus(t.calorieTarget - eaten.kcal.roundToInt(),
+                    t.proteinG - eaten.proteinG.roundToInt(), t.calorieTarget), p.diet)
+        }
+
     val cartScore: CartScore?
         get() {
             val p = profile ?: return null
@@ -490,11 +500,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (items.isEmpty()) return
         mealStore.save(SavedMeal(UUID.randomUUID().toString(), name.trim().ifBlank { Repeat.defaultName(slot) }, items))
         savedMeals = mealStore.all()
+        syncNow()
     }
 
     fun deleteMeal(id: String) {
         mealStore.delete(id)
         savedMeals = mealStore.all()
+        syncNow()
+    }
+
+    /** My meals sync on its own, so an older server without the saved_meals table doesn't break the rest. */
+    private fun syncMeals() {
+        try {
+            sync.pushMeals(mealStore)
+            sync.pullMeals(mealStore)
+        } catch (e: IOException) {
+            // offline or table not set up yet: meals stay queued on the phone and upload next time
+        }
     }
 
     private fun addItems(slot: MealSlot, items: List<com.example.khuraak.domain.MealItem>) {
@@ -658,10 +680,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 sync.trySync {
                     sync.pushPending(); merged = sync.pullDay(day)
                     sync.pushWeights(weightStore); sync.pullWeights(weightStore)
-                }
+                }.also { syncMeals() }
             }
             merged?.let { if (day == date) entries = it }
             weighIns = weightStore.all()
+            savedMeals = mealStore.all()
             syncError = err
             if (api.session == null) signedInEmail = null   // session expired on the server
         }
@@ -687,6 +710,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     sync.pushWeights(weightStore)
                     sync.pullWeights(weightStore)
                     remoteMaintenance = sync.pullMaintenance()
+                    mealStore.markAllDirty()
+                    syncMeals()
                 }
             }
             authBusy = false
@@ -704,6 +729,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             merged?.let { if (day == date) entries = it }
             weighIns = weightStore.all()
+            savedMeals = mealStore.all()
             if (maintenanceOverride == null && remoteMaintenance != null) {
                 maintenanceOverride = remoteMaintenance
                 profileStore.saveMaintenanceOverride(remoteMaintenance)

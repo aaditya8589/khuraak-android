@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
                         Screen.Cart -> CartScreen(
                             items = vm.cart,
                             score = vm.cartScore,
+                            todayTips = vm.cartToday,
                             note = vm.cartNote,
                             busy = vm.cartBusy,
                             onScreenshot = vm::addScreenshotToCart,

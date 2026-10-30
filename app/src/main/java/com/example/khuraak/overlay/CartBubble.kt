@@ -34,11 +34,12 @@ class CartBubble(private val service: AccessibilityService) {
     private var first: Int? = null
     private var count = 0
     private var names: List<String> = emptyList()
+    private var todayTips: List<String> = emptyList()
 
     val isShowing: Boolean get() = bubble != null
 
-    fun show(score: CartScore?, first: Int?, count: Int, names: List<String> = emptyList()) {
-        this.score = score; this.first = first; this.count = count; this.names = names
+    fun show(score: CartScore?, first: Int?, count: Int, names: List<String> = emptyList(), today: List<String> = emptyList()) {
+        this.score = score; this.first = first; this.count = count; this.names = names; this.todayTips = today
         if (bubble == null) addBubble()
         styleBubble()
         if (panel != null) { removePanel(); addPanel() }   // refresh open panel with the new numbers
@@ -137,6 +138,10 @@ class CartBubble(private val service: AccessibilityService) {
                     if (d > 0) GREEN_LIGHT else RED_LIGHT)
             }
             text(s.headline, 15f, top = 8)
+            if (todayTips.isNotEmpty()) {
+                text("For today", 15f, SAFFRON_LIGHT, bold = true, top = 14)
+                todayTips.forEach { text("• $it", 14f) }
+            }
             text("Protein ${s.proteinG} g · about ${"%.1f".format(s.proteinDays)} days of your target · $count items read",
                 13f, INK_DIM)
             if (s.swaps.isNotEmpty()) {
@@ -190,7 +195,7 @@ class CartBubble(private val service: AccessibilityService) {
 
     private companion object {
         // Khuraak theme colours (ui/theme/Color.kt)
-        val SAFFRON = Color.parseColor("#B4530A")
+        val SAFFRON = Color.parseColor("#A84D09")
         val SAFFRON_LIGHT = Color.parseColor("#F6A35B")
         val HALDI = Color.parseColor("#F2B705")
         val GREEN = Color.parseColor("#2F6B3B")

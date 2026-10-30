@@ -12,6 +12,7 @@ import java.io.File
 /** Saved meals on the phone ("My usual breakfast"). */
 class MealStore(context: Context) {
     private val file = File(context.filesDir, "saved_meals.json")
+    private val prefs = context.getSharedPreferences("khuraak_meals", Context.MODE_PRIVATE)
 
     @Synchronized
     fun all(): List<SavedMeal> {
@@ -29,16 +30,44 @@ class MealStore(context: Context) {
     }
 
     @Synchronized
-    fun save(meal: SavedMeal) = write(all().filter { it.id != meal.id } + meal)
+    fun save(meal: SavedMeal, markDirty: Boolean = true) {
+        write(all().filter { it.id != meal.id } + meal)
+        if (markDirty) edit("dirty") { it + meal.id }
+    }
 
     @Synchronized
-    fun delete(id: String) = write(all().filter { it.id != id })
+    fun delete(id: String, markDeleted: Boolean = true) {
+        write(all().filter { it.id != id })
+        edit("dirty") { it - id }
+        if (markDeleted) edit("deleted") { it + id }
+    }
+
+    // ---------- sync queue ----------
+
+    fun dirtyIds(): Set<String> = get("dirty")
+    fun deletedIds(): Set<String> = get("deleted")
+    fun clearDirty(id: String) = edit("dirty") { it - id }
+    fun clearDeleted(id: String) = edit("deleted") { it - id }
+
+    /** After signing in: upload every saved meal on this phone. */
+    fun markAllDirty() = edit("dirty") { it + all().map { m -> m.id } }
+
+    /** Items as JSON, for the server's items column. */
+    fun itemsJson(meal: SavedMeal): JSONArray = JSONArray().apply { meal.items.forEach { put(itemJson(it)) } }
+
+    fun itemsFrom(arr: JSONArray): List<MealItem> = (0 until arr.length()).map { itemFrom(arr.getJSONObject(it)) }
+
+    private fun get(key: String): Set<String> =
+        prefs.getString(key, "")!!.split(",").filter { it.isNotBlank() }.toSet()
+
+    private fun edit(key: String, change: (Set<String>) -> Set<String>) {
+        synchronized(this) { prefs.edit().putString(key, change(get(key)).joinToString(",")).apply() }
+    }
 
     private fun write(list: List<SavedMeal>) {
         val arr = JSONArray()
         list.forEach { m ->
-            arr.put(JSONObject().put("id", m.id).put("name", m.name)
-                .put("items", JSONArray().apply { m.items.forEach { put(itemJson(it)) } }))
+            arr.put(JSONObject().put("id", m.id).put("name", m.name).put("items", itemsJson(m)))
         }
         val tmp = File(file.parentFile, "saved_meals.json.tmp")
         tmp.writeText(arr.toString())

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: the system splash screen shows the katori on a saffron circle. -->
+    <style name="Theme.Khuraak" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/khuraak_paper</item>
+        <item name="android:windowSplashScreenBackground">@color/khuraak_paper</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/khuraak_saffron</item>
+    </style>
+</resources>

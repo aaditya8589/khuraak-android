@@ -57,6 +57,47 @@ class SyncManager(private val api: SupabaseApi, private val logs: LogStore) {
         }
     }
 
+    /** Upload new or renamed saved meals, and mark deleted ones (soft delete, so other phones remove them). */
+    fun pushMeals(meals: MealStore) {
+        if (api.session == null) return
+        val now = OffsetDateTime.now().toString()
+        val dirty = meals.dirtyIds()
+        val rows = meals.all().filter { it.id in dirty }.map { m ->
+            mapOf("id" to m.id, "name" to m.name.take(60), "items" to meals.itemsJson(m), "updated_at" to now, "deleted_at" to null)
+        }
+        if (rows.isNotEmpty()) api.upsert("saved_meals", arrayOf(*rows.toTypedArray()), "id")
+        dirty.forEach { meals.clearDirty(it) }
+        val gone = meals.deletedIds()
+        if (gone.isNotEmpty()) {
+            // Only "deleted_at" changes; the name/items columns need values for a new row, so send placeholders
+            // that are only used if the meal never reached the server.
+            api.upsert("saved_meals", arrayOf(*gone.map {
+                mapOf("id" to it, "name" to "deleted", "items" to JSONArray(), "updated_at" to now, "deleted_at" to now)
+            }.toTypedArray()), "id")
+            gone.forEach { meals.clearDeleted(it) }
+        }
+    }
+
+    /** Download saved meals from other devices. Local changes not uploaded yet win. */
+    fun pullMeals(meals: MealStore) {
+        if (api.session == null) return
+        val rows = api.select("saved_meals", "select=id,name,items,deleted_at")
+        val dirty = meals.dirtyIds()
+        val deletedHere = meals.deletedIds()
+        val local = meals.all().associateBy { it.id }
+        for (i in 0 until rows.length()) {
+            val o = rows.getJSONObject(i)
+            val id = o.getString("id")
+            if (id in dirty || id in deletedHere) continue
+            if (!o.isNull("deleted_at")) {
+                if (id in local) meals.delete(id, markDeleted = false)
+                continue
+            }
+            val items = o.optJSONArray("items") ?: continue
+            meals.save(com.example.khuraak.domain.SavedMeal(id, o.getString("name"), meals.itemsFrom(items)), markDirty = false)
+        }
+    }
+
     /** Save the learned maintenance as this week's targets (source = adaptive), or clear it. */
     fun pushMaintenance(kcal: Int?, calorieTarget: Int, proteinG: Int) {
         if (api.session == null) return

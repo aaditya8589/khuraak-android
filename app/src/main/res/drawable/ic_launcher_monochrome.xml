@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Single-colour icon for Android's themed icons (the system tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3.4" android:strokeLineCap="round"
+        android:pathData="M44,48 c-4.5,-4.5 4.5,-7.5 0,-12 c-4.5,-4.5 4.5,-7.5 0,-11" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3.4" android:strokeLineCap="round"
+        android:pathData="M54,46 c-4.5,-4.5 4.5,-7.5 0,-12 c-4.5,-4.5 4.5,-7.5 0,-11" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3.4" android:strokeLineCap="round"
+        android:pathData="M64,48 c-4.5,-4.5 4.5,-7.5 0,-12 c-4.5,-4.5 4.5,-7.5 0,-11" />
+    <!-- bowl with the rim left open, so the katori shape reads in one colour -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M28,59 L80,59 C79,72 68.5,81 54,81 C39.5,81 29,72 28,59 Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.6"
+        android:pathData="M29,55.5 a25,5 0 1,0 50,0 a25,5 0 1,0 -50,0 Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M47,80.5 h14 a2,2 0 0,1 2,2 v0 a2,2 0 0,1 -2,2 h-14 a2,2 0 0,1 -2,-2 v0 a2,2 0 0,1 2,-2 Z" />
+</vector>

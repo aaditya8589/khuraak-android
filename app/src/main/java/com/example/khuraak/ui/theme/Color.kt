@@ -3,7 +3,7 @@ package com.example.khuraak.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Haldi (turmeric), deep saffron and curry-leaf green on a warm off-white.
-val Saffron = Color(0xFFB4530A)
+val Saffron = Color(0xFFA84D09)   // readable on cards and paper (4.8:1)
 val SaffronLight = Color(0xFFF6A35B)
 val Haldi = Color(0xFFF2B705)
 val CurryLeaf = Color(0xFF2F6B3B)

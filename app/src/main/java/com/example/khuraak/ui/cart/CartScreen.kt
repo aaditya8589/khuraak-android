@@ -51,6 +51,7 @@ import kotlin.math.roundToInt
 fun CartScreen(
     items: List<CartItem>,
     score: CartScore?,
+    todayTips: List<String>,
     note: String?,
     busy: Boolean,
     onScreenshot: (List<OcrLine>) -> Unit,
@@ -132,7 +133,7 @@ fun CartScreen(
         }
 
         when {
-            score != null -> ScoreCard(score)
+            score != null -> ScoreCard(score, todayTips)
             items.isNotEmpty() -> Text(
                 "Add a few more items to get a score. Oil, atta, rice, sugar and masala aren't scored, since they last for weeks.",
                 style = MaterialTheme.typography.bodyMedium, color = colors.onBackground.copy(alpha = 0.7f))
@@ -263,7 +264,7 @@ private fun LabelField(value: String, onChange: (String) -> Unit, label: String)
     )
 
 @Composable
-private fun ScoreCard(s: CartScore) {
+private fun ScoreCard(s: CartScore, todayTips: List<String>) {
     val colors = MaterialTheme.colorScheme
     val accent = when {
         s.score >= 70 -> colors.secondary
@@ -297,6 +298,11 @@ private fun ScoreCard(s: CartScore) {
                 color = accent, trackColor = accent.copy(alpha = 0.18f))
         }
 
+        if (todayTips.isNotEmpty()) {
+            Text("For today", style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp))
+            todayTips.forEach { Bullet(it, colors.onSurfaceVariant) }
+        }
         if (s.swaps.isNotEmpty()) {
             Text("Swaps that help most", style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp))
