@@ -86,6 +86,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val weightStore = WeightStore(app)
     private val mealStore = MealStore(app)
+    private val waterStore = com.example.khuraak.data.WaterStore(app)
     private val reminderStore = com.example.khuraak.data.ReminderStore(app)
     private val recipeLibrary = com.example.khuraak.data.RecipeRepository(app)
     private val recipeAi = com.example.khuraak.data.RecipeAi(api)
@@ -182,6 +183,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             date = today
             entries = logStore.load(today)
             yesterday = logStore.load(today.minusDays(1))
+            waterMl = waterStore.get(today)
             syncNow()
         }
     }
@@ -509,14 +511,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         syncNow()
     }
 
-    /** My meals sync on its own, so an older server without the saved_meals table doesn't break the rest. */
+    /**
+     * My meals and water sync on their own, so a server without those tables yet (migrations 006, 007)
+     * doesn't break the rest. Offline: changes stay queued on the phone and upload next time.
+     */
     private fun syncMeals() {
-        try {
-            sync.pushMeals(mealStore)
-            sync.pullMeals(mealStore)
-        } catch (e: IOException) {
-            // offline or table not set up yet: meals stay queued on the phone and upload next time
-        }
+        try { sync.pushMeals(mealStore); sync.pullMeals(mealStore) } catch (e: IOException) {}
+        try { sync.pushWater(waterStore); sync.pullWater(waterStore) } catch (e: IOException) {}
+    }
+
+    // ---------- water ----------
+
+    var waterMl: Int by mutableStateOf(waterStore.get(LocalDate.now()))
+        private set
+    var waterCustomGoal: Int? by mutableStateOf(waterStore.customGoal())
+        private set
+    val waterSuggestedMl: Int? get() = profile?.let { com.example.khuraak.domain.Water.goalMl(it) }
+    val waterGoalMl: Int? get() = waterCustomGoal ?: waterSuggestedMl
+
+    /** null = go back to the suggested goal. */
+    fun setWaterGoal(ml: Int?) {
+        waterCustomGoal = ml
+        waterStore.setCustomGoal(ml)
+    }
+
+    fun addWater(ml: Int) {
+        refreshDay()
+        waterMl = (waterMl + ml).coerceIn(0, 10000)
+        waterStore.set(date, waterMl)
+        syncNow()
     }
 
     private fun addItems(slot: MealSlot, items: List<com.example.khuraak.domain.MealItem>) {
@@ -685,6 +708,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             merged?.let { if (day == date) entries = it }
             weighIns = weightStore.all()
             savedMeals = mealStore.all()
+            waterMl = waterStore.get(date)
             syncError = err
             if (api.session == null) signedInEmail = null   // session expired on the server
         }
@@ -730,6 +754,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             merged?.let { if (day == date) entries = it }
             weighIns = weightStore.all()
             savedMeals = mealStore.all()
+            waterMl = waterStore.get(date)
             if (maintenanceOverride == null && remoteMaintenance != null) {
                 maintenanceOverride = remoteMaintenance
                 profileStore.saveMaintenanceOverride(remoteMaintenance)

@@ -77,6 +77,12 @@ class MainActivity : ComponentActivity() {
                                 onDismissReminders = vm::dismissReminderCard,
                                 askWeight = vm.askWeight,
                                 onChat = vm::showChat,
+                                waterMl = vm.waterMl,
+                                waterGoalMl = vm.waterGoalMl ?: 2500,
+                                waterSuggestedMl = vm.waterSuggestedMl ?: 2500,
+                                waterCustom = vm.waterCustomGoal != null,
+                                onWater = vm::addWater,
+                                onWaterGoal = vm::setWaterGoal,
                                 onWeightAsked = vm::weightAsked,
                                 modifier = content,
                             )

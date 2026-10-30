@@ -106,6 +106,12 @@ fun TargetsScreen(
             "Protein",
             "1.6 g per kg of body weight helps you build and keep muscle. Easy sources: ${proteinSources(profile.diet)}.",
         )
+        Explainer(
+            "Water",
+            "About ${com.example.khuraak.domain.Water.format(com.example.khuraak.domain.Water.goalMl(profile))} a day: " +
+                "35 ml per kg of body weight, plus more for workouts. Tea, milk, dal and fruit count too; drink more in summer. " +
+                "General guidance, not medical advice.",
+        )
         profile.katori?.let {
             Explainer("Your katori", "${it.label}, about ${it.volumeMl} ml. Portions you log in katoris will use this size.")
         }

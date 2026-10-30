@@ -98,6 +98,31 @@ class SyncManager(private val api: SupabaseApi, private val logs: LogStore) {
         }
     }
 
+    /** Upload days whose water changed. */
+    fun pushWater(water: WaterStore) {
+        if (api.session == null) return
+        val now = OffsetDateTime.now().toString()
+        val dirty = water.dirtyDates()
+        if (dirty.isEmpty()) return
+        api.upsert("water_logs", arrayOf(*dirty.map {
+            mapOf("date" to it.toString(), "ml" to water.get(it), "updated_at" to now)
+        }.toTypedArray()), "user_id,date")
+        dirty.forEach { water.clearDirty(it) }
+    }
+
+    /** Download the last 2 weeks of water from other devices (days changed on this phone win). */
+    fun pullWater(water: WaterStore) {
+        if (api.session == null) return
+        val from = LocalDate.now().minusDays(14)
+        val rows = api.select("water_logs", "select=date,ml&date=gte.$from")
+        val dirty = water.dirtyDates()
+        for (i in 0 until rows.length()) {
+            val o = rows.getJSONObject(i)
+            val d = LocalDate.parse(o.getString("date"))
+            if (d !in dirty) water.set(d, o.getInt("ml"), markDirty = false)
+        }
+    }
+
     /** Save the learned maintenance as this week's targets (source = adaptive), or clear it. */
     fun pushMaintenance(kcal: Int?, calorieTarget: Int, proteinG: Int) {
         if (api.session == null) return

@@ -78,6 +78,12 @@ fun TodayScreen(
     askWeight: Boolean,
     onWeightAsked: () -> Unit,
     onChat: () -> Unit,
+    waterMl: Int,
+    waterGoalMl: Int,
+    waterSuggestedMl: Int,
+    waterCustom: Boolean,
+    onWater: (Int) -> Unit,
+    onWaterGoal: (Int?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var editing by remember { mutableStateOf<LogEntry?>(null) }
@@ -191,6 +197,9 @@ fun TodayScreen(
                     color = colors.secondary)
             }
         }
+
+        WaterCard(waterMl, waterGoalMl, waterSuggestedMl, waterCustom, onWater, onWaterGoal,
+            dark = androidx.compose.foundation.isSystemInDarkTheme())
 
         WeightCard(trend, onLogWeight, onProgress, ask = askWeight, onAsked = onWeightAsked)
 
