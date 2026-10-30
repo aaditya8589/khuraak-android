@@ -147,6 +147,31 @@ fun TodayScreen(
 
         weekCard?.let { WeekReportCard(it) { onOpenWeek(it) } }
 
+        // 1. Calories and protein together, compact
+        SummaryCard(kcalLeft, proteinLeft, eaten, targets, proteinIdeas)
+
+        // 2. Meals: what people open the app for
+        MealSlot.entries.forEach { slot ->
+            MealSection(
+                slot, entries.filter { it.slot == slot }, { onAdd(slot) }, onRemove,
+                yesterday = yesterday.filter { it.slot == slot },
+                onCopyYesterday = { onCopyYesterday(slot) },
+                onSave = { name -> onSaveMeal(slot, name) },
+                onEdit = { editing = it },
+            )
+        }
+
+        // 3. Daily habits: water, supplements, reminders
+        Text("Daily habits", style = MaterialTheme.typography.headlineSmall, color = colors.onBackground,
+            modifier = Modifier.padding(top = 6.dp))
+        WaterCard(waterMl, waterGoalMl, waterSuggestedMl, waterCustom, onWater, onWaterGoal,
+            dark = androidx.compose.foundation.isSystemInDarkTheme())
+        if (stack.isNotEmpty()) {
+            com.example.khuraak.ui.supplements.SupplementsCard(stack, supplementsTaken, supplementServings, supplementStreak,
+                onAddServing, onRemoveServing, onToggleSupplement, onSupplements)
+        } else if (supplementPrompt && entries.isNotEmpty()) {
+            com.example.khuraak.ui.supplements.SupplementsPrompt(onSupplements, onDismissSupplementPrompt)
+        }
         // Offer reminders once the user has started logging.
         if (reminderCard && entries.isNotEmpty()) {
             Row(
@@ -161,80 +186,8 @@ fun TodayScreen(
             }
         }
 
-        // Calories
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.primary).padding(20.dp)) {
-            Text(
-                if (kcalLeft >= 0) "%,d".format(kcalLeft) else "%,d".format(-kcalLeft),
-                style = MaterialTheme.typography.displayLarge, color = colors.onPrimary,
-            )
-            Text(if (kcalLeft >= 0) "kcal left today" else "kcal over your target",
-                style = MaterialTheme.typography.titleMedium, color = colors.onPrimary)
-            Spacer(Modifier.height(12.dp))
-            LinearProgressIndicator(
-                progress = { (eaten.kcal / targets.calorieTarget).toFloat().coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                color = colors.onPrimary,
-                trackColor = colors.onPrimary.copy(alpha = 0.25f),
-            )
-            Spacer(Modifier.height(6.dp))
-            Text("Eaten %,d of %,d kcal".format(eaten.kcal.roundToInt(), targets.calorieTarget),
-                style = MaterialTheme.typography.bodyMedium, color = colors.onPrimary.copy(alpha = 0.85f))
-        }
-
-        // Protein
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surfaceVariant).padding(16.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("Protein", style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant,
-                    modifier = Modifier.weight(1f))
-                Text("${eaten.proteinG.roundToInt()} / ${targets.proteinG} g",
-                    style = MaterialTheme.typography.titleMedium, color = colors.secondary)
-            }
-            Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(
-                progress = { (eaten.proteinG / targets.proteinG).toFloat().coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                color = colors.secondary,
-                trackColor = colors.secondary.copy(alpha = 0.2f),
-            )
-            if (proteinLeft > 0 && proteinIdeas.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "$proteinLeft g to go. Easy adds: " + proteinIdeas.joinToString(", ") { d ->
-                        val p = Portion.nutrients(d, d.unitG, OilLevel.NORMAL).proteinG
-                        "1 ${d.unit} ${d.name.lowercase()} (${p.roundToInt()} g)"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant.copy(alpha = 0.75f),
-                )
-            } else if (proteinLeft <= 0) {
-                Spacer(Modifier.height(8.dp))
-                Text("Protein target reached. Nice work.", style = MaterialTheme.typography.bodyMedium,
-                    color = colors.secondary)
-            }
-        }
-
-        WaterCard(waterMl, waterGoalMl, waterSuggestedMl, waterCustom, onWater, onWaterGoal,
-            dark = androidx.compose.foundation.isSystemInDarkTheme())
-
-        if (stack.isNotEmpty()) {
-            com.example.khuraak.ui.supplements.SupplementsCard(stack, supplementsTaken, supplementServings, supplementStreak,
-                onAddServing, onRemoveServing, onToggleSupplement, onSupplements)
-        } else if (supplementPrompt && entries.isNotEmpty()) {
-            com.example.khuraak.ui.supplements.SupplementsPrompt(onSupplements, onDismissSupplementPrompt)
-        }
-
+        // 4. Weight: once a day
         WeightCard(trend, onLogWeight, onProgress, ask = askWeight, onAsked = onWeightAsked)
-
-
-        MealSlot.entries.forEach { slot ->
-            MealSection(
-                slot, entries.filter { it.slot == slot }, { onAdd(slot) }, onRemove,
-                yesterday = yesterday.filter { it.slot == slot },
-                onCopyYesterday = { onCopyYesterday(slot) },
-                onSave = { name -> onSaveMeal(slot, name) },
-                onEdit = { editing = it },
-            )
-        }
         Spacer(Modifier.height(88.dp))   // room so the last meal isn't hidden under the Ask button
     }
 
@@ -249,6 +202,49 @@ fun TodayScreen(
     )
     }
 }
+
+/** Calories left (big) and protein (beside it), with thin bars and one line of protein ideas. */
+@Composable
+private fun SummaryCard(kcalLeft: Int, proteinLeft: Int, eaten: Nutrients, targets: Targets, proteinIdeas: List<Dish>) {
+    val colors = MaterialTheme.colorScheme
+    val on = colors.onPrimary
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.primary).padding(18.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text("%,d".format(kotlin.math.abs(kcalLeft)), style = MaterialTheme.typography.displayMedium, color = on)
+                Text(if (kcalLeft >= 0) "kcal left" else "kcal over target", style = MaterialTheme.typography.titleSmall, color = on)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("${eaten.proteinG.roundToInt()}/${targets.proteinG} g", style = MaterialTheme.typography.headlineSmall, color = on)
+                Text("protein", style = MaterialTheme.typography.titleSmall, color = on)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Bar((eaten.kcal / targets.calorieTarget).toFloat(), on)
+        Spacer(Modifier.height(6.dp))
+        Bar((eaten.proteinG / targets.proteinG).toFloat(), on.copy(alpha = 0.75f))
+        Spacer(Modifier.height(8.dp))
+        Text(
+            when {
+                proteinLeft <= 0 -> "Protein target reached. Nice work."
+                proteinIdeas.isNotEmpty() -> "$proteinLeft g protein to go · try " + proteinIdeas.joinToString(" or ") { d ->
+                    val p = Portion.nutrients(d, d.unitG, OilLevel.NORMAL).proteinG
+                    "${d.name.lowercase()} (${p.roundToInt()} g)"
+                }
+                else -> "$proteinLeft g protein to go"
+            } + " · eaten %,d of %,d kcal".format(eaten.kcal.roundToInt(), targets.calorieTarget),
+            style = MaterialTheme.typography.bodySmall, color = on.copy(alpha = 0.85f),
+        )
+    }
+}
+
+@Composable
+private fun Bar(fraction: Float, color: androidx.compose.ui.graphics.Color) =
+    LinearProgressIndicator(
+        progress = { fraction.coerceIn(0f, 1f) },
+        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+        color = color, trackColor = color.copy(alpha = 0.25f),
+    )
 
 @Composable
 private fun SaveMealDialog(slot: MealSlot, onSave: (String) -> Unit, onDismiss: () -> Unit) {
