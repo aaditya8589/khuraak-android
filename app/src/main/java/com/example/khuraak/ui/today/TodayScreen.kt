@@ -72,6 +72,12 @@ fun TodayScreen(
     dishFor: (LogEntry) -> Dish,
     gramsFor: (Dish, Double) -> Double,
     onUpdate: (id: String, quantity: Double, unit: String, grams: Double, oil: OilLevel, slot: MealSlot?) -> Unit,
+    reminderCard: Boolean,
+    onReminders: () -> Unit,
+    onDismissReminders: () -> Unit,
+    askWeight: Boolean,
+    onWeightAsked: () -> Unit,
+    onChat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var editing by remember { mutableStateOf<LogEntry?>(null) }
@@ -119,6 +125,20 @@ fun TodayScreen(
         }
 
         weekCard?.let { WeekReportCard(it) { onOpenWeek(it) } }
+
+        // Offer reminders once the user has started logging.
+        if (reminderCard && entries.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(colors.secondary.copy(alpha = 0.14f)).padding(start = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Want a nudge if you forget to log a meal?", style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onBackground, modifier = Modifier.weight(1f))
+                TextButton(onClick = onReminders) { Text("Set up") }
+                TextButton(onClick = onDismissReminders) { Text("✕") }
+            }
+        }
 
         // Calories
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.primary).padding(20.dp)) {
@@ -172,7 +192,21 @@ fun TodayScreen(
             }
         }
 
-        WeightCard(trend, onLogWeight, onProgress)
+        WeightCard(trend, onLogWeight, onProgress, ask = askWeight, onAsked = onWeightAsked)
+
+        // Cravings → healthy recipe chat
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.primary.copy(alpha = 0.12f))
+                .clickable(onClick = onChat).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Craving something?", style = MaterialTheme.typography.titleMedium, color = colors.onBackground)
+                Text("Chatpata, meetha, crunchy… get a healthy recipe that fits your goal.",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onBackground.copy(alpha = 0.7f))
+            }
+            Text("Ask ›", style = MaterialTheme.typography.titleMedium, color = colors.primary)
+        }
 
         MealSlot.entries.forEach { slot ->
             MealSection(

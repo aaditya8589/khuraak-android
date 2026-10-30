@@ -13,6 +13,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,9 +61,17 @@ fun WeightDialog(initialKg: Double?, onSave: (Double) -> Unit, onDismiss: () -> 
 
 /** Small card for the Today screen. */
 @Composable
-fun WeightCard(trend: List<TrendPoint>, onLog: (Double) -> Unit, onProgress: () -> Unit) {
+fun WeightCard(
+    trend: List<TrendPoint>,
+    onLog: (Double) -> Unit,
+    onProgress: () -> Unit,
+    /** Open the weight box straight away (came from the weigh-in reminder). */
+    ask: Boolean = false,
+    onAsked: () -> Unit = {},
+) {
     val colors = MaterialTheme.colorScheme
     var asking by remember { mutableStateOf(false) }
+    LaunchedEffect(ask) { if (ask) { asking = true; onAsked() } }
     val today = trend.lastOrNull()?.takeIf { it.date == LocalDate.now() }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surfaceVariant)

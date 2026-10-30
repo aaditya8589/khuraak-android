@@ -20,6 +20,7 @@ import com.example.khuraak.domain.LogEntry
 import com.example.khuraak.domain.MealSlot
 import com.example.khuraak.domain.Nutrients
 import com.example.khuraak.domain.OilLevel
+import kotlin.math.roundToInt
 import com.example.khuraak.domain.Portion
 import com.example.khuraak.domain.Product
 import com.example.khuraak.domain.ProductRules
@@ -59,6 +60,8 @@ sealed interface Screen {
     data class ProductScan(val slot: MealSlot, val barcode: String) : Screen
     data object Progress : Screen
     data object Cart : Screen
+    data object Reminders : Screen
+    data object Chat : Screen
     data class WeekReport(val weekStart: java.time.LocalDate, val fromToday: Boolean = false) : Screen
 }
 
@@ -83,6 +86,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val weightStore = WeightStore(app)
     private val mealStore = MealStore(app)
+    private val reminderStore = com.example.khuraak.data.ReminderStore(app)
+    private val recipeLibrary = com.example.khuraak.data.RecipeRepository(app)
+    private val recipeAi = com.example.khuraak.data.RecipeAi(api)
 
     var profile: UserProfile? by mutableStateOf(profileStore.load())
         private set
@@ -207,6 +213,127 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var cartBusy: Boolean by mutableStateOf(false)
         private set
+
+    // ---------- recipe chat ----------
+
+    var chat: List<com.example.khuraak.domain.ChatMessage> by mutableStateOf(emptyList())
+        private set
+    private var chatId = 0L
+    private val shownRecipes = mutableSetOf<String>()
+
+    fun showChat() {
+        if (chat.isEmpty()) {
+            chat = listOf(com.example.khuraak.domain.ChatMessage.Bot(++chatId,
+                "Craving something? Tell me what you feel like eating (chatpata, meetha, crunchy, thanda, " +
+                    "high protein…) and I'll suggest a healthy recipe that fits your ${profile?.goal?.label?.lowercase() ?: "goal"}."))
+        }
+        screen = Screen.Chat
+    }
+
+    private fun kcalLeft(): Int? = targets?.let { it.calorieTarget - eaten.kcal.roundToInt() }
+    private fun proteinLeft(): Int? = targets?.let { (it.proteinG - eaten.proteinG.roundToInt()).coerceAtLeast(0) }
+
+    fun sendChat(text: String) {
+        val q = text.trim()
+        val p = profile ?: return
+        if (q.isEmpty()) return
+        refreshDay()
+        chat = chat + com.example.khuraak.domain.ChatMessage.User(++chatId, q)
+        val r = com.example.khuraak.domain.RecipeChat.reply(q, recipeLibrary.recipes, p.diet, p.goal, kcalLeft(),
+            proteinLeft(), shown = shownRecipes)
+        if (r.needsAi) {
+            askAi(q, r.text)
+        } else {
+            shownRecipes += r.suggestions.map { it.recipe.id }
+            chat = chat + com.example.khuraak.domain.ChatMessage.Bot(++chatId, r.text, r.suggestions, askAiQuery = q)
+        }
+    }
+
+    /** Ask the AI (the library had nothing, or the user tapped "Ask AI instead"). */
+    fun askAi(query: String, intro: String = "Asking the AI for a recipe that fits your goal…") {
+        val p = profile ?: return
+        val id = ++chatId
+        chat = chat + com.example.khuraak.domain.ChatMessage.Bot(id, intro, loading = true)
+        val left = kcalLeft(); val prot = proteinLeft()
+        viewModelScope.launch {
+            val answer = withContext(Dispatchers.IO) { recipeAi.ask(query, p.diet, p.goal, left, prot) }
+            val reply = when (answer) {
+                is com.example.khuraak.data.AiAnswer.Recipes -> {
+                    val s = answer.recipes.filter { it.allowedFor(p.diet) }
+                        .map { com.example.khuraak.domain.RecipeChat.explain(it, p.goal, left, prot) }
+                    com.example.khuraak.domain.ChatMessage.Bot(id,
+                        answer.message.ifBlank { if (s.isEmpty()) "I couldn't come up with a healthy recipe for that." else "Here's an idea:" },
+                        s, fromAi = true)
+                }
+                is com.example.khuraak.data.AiAnswer.Failed -> {
+                    // Fall back to the closest library ideas so the user still gets something.
+                    val lib = com.example.khuraak.domain.RecipeChat.reply("", recipeLibrary.recipes, p.diet, p.goal, left, prot,
+                        shown = shownRecipes)
+                    shownRecipes += lib.suggestions.map { it.recipe.id }
+                    com.example.khuraak.domain.ChatMessage.Bot(id, answer.message + " Meanwhile, some healthy picks from my library:",
+                        lib.suggestions)
+                }
+            }
+            chat = chat.map { if (it.id == id) reply else it }
+        }
+    }
+
+    /** Log a suggested recipe under the meal that fits the time of day. */
+    fun logRecipe(s: com.example.khuraak.domain.RecipeSuggestion) {
+        refreshDay()
+        val slot = com.example.khuraak.domain.ChatSlots.forHour(java.time.LocalTime.now().hour)
+        val grams = s.recipe.ingredients.sumOf { it.grams } * s.servings
+        val entry = LogEntry(UUID.randomUUID().toString(), slot, "rc:${s.recipe.id}", s.recipe.name, s.servings,
+            "serving", grams, OilLevel.NORMAL, s.nutrients)
+        entries = entries + entry
+        logStore.save(date, entries)
+        logStore.markDirty(date)
+        syncNow()
+        chat = chat + com.example.khuraak.domain.ChatMessage.Bot(++chatId,
+            "Added ${s.recipe.name} to ${slot.label.lowercase()}. Tap it on Today to change the amount or meal.")
+    }
+
+    fun clearChat() { chat = emptyList(); shownRecipes.clear(); showChat() }
+
+    // ---------- reminders ----------
+
+    var reminders: com.example.khuraak.domain.ReminderSettings by mutableStateOf(reminderStore.load())
+        private set
+    var reminderCard: Boolean by mutableStateOf(!reminderStore.configured())
+        private set
+
+    fun showReminders() {
+        reminderStore.dismissCard(); reminderCard = false
+        screen = Screen.Reminders
+    }
+
+    fun dismissReminderCard() { reminderStore.dismissCard(); reminderCard = false }
+
+    fun saveReminders(s: com.example.khuraak.domain.ReminderSettings) {
+        reminders = s
+        reminderStore.save(s)
+        com.example.khuraak.reminders.ReminderScheduler.reschedule(getApplication<Application>())
+    }
+
+    /** Set by the weigh-in reminder: Today opens the weight box once. */
+    var askWeight: Boolean by mutableStateOf(false)
+        private set
+
+    fun weightAsked() { askWeight = false }
+
+    /** Tapped a reminder notification: go to that meal's Add food, or Today's weight box for the weigh-in. */
+    fun openFromReminder(kind: String) {
+        if (profile == null) return
+        refreshDay()
+        val k = runCatching { com.example.khuraak.domain.ReminderKind.valueOf(kind) }.getOrNull() ?: return
+        val slot = k.slot
+        if (slot != null) {
+            screen = Screen.AddFood(slot)
+        } else {
+            screen = Screen.Today
+            askWeight = true
+        }
+    }
 
     fun showCart() { cartNote = null; refreshOverlay(); screen = Screen.Cart }
 

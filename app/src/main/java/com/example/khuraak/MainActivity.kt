@@ -1,6 +1,10 @@
 package com.example.khuraak
 
+import android.content.Intent
 import android.os.Bundle
+import com.example.khuraak.reminders.ReminderScheduler
+import com.example.khuraak.ui.reminders.RemindersScreen
+import com.example.khuraak.ui.chat.ChatScreen
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -26,6 +30,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ReminderScheduler.reschedule(this)     // make sure the next reminder alarm is set
+        // Also when Android had closed the app in the background (then the activity is being restored).
+        openFromReminder(intent)
         setContent {
             KhuraakTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -65,6 +72,12 @@ class MainActivity : ComponentActivity() {
                                 dishFor = vm::dishFor,
                                 gramsFor = vm::gramsFor,
                                 onUpdate = vm::updateEntry,
+                                reminderCard = vm.reminderCard,
+                                onReminders = vm::showReminders,
+                                onDismissReminders = vm::dismissReminderCard,
+                                askWeight = vm.askWeight,
+                                onChat = vm::showChat,
+                                onWeightAsked = vm::weightAsked,
                                 modifier = content,
                             )
                         }
@@ -150,12 +163,31 @@ class MainActivity : ComponentActivity() {
                             modifier = content,
                         )
 
+                        Screen.Chat -> ChatScreen(
+                            messages = vm.chat,
+                            logSlot = com.example.khuraak.domain.ChatSlots.forHour(java.time.LocalTime.now().hour),
+                            onSend = vm::sendChat,
+                            onAskAi = { vm.askAi(it) },
+                            onLog = vm::logRecipe,
+                            onClear = vm::clearChat,
+                            onBack = vm::showToday,
+                            modifier = content,
+                        )
+
+                        Screen.Reminders -> RemindersScreen(
+                            settings = vm.reminders,
+                            onChange = vm::saveReminders,
+                            onBack = vm::showToday,
+                            modifier = content,
+                        )
+
                         Screen.Targets -> if (profile != null && targets != null) {
                             TargetsScreen(
                                 profile = profile,
                                 targets = targets,
                                 adaptive = vm.maintenanceOverride != null,
                                 onEdit = vm::editProfile,
+                                onReminders = vm::showReminders,
                                 onBack = vm::showToday,
                                 modifier = content,
                             )
@@ -182,6 +214,23 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFromReminder(intent)
+    }
+
+    private fun openFromReminder(intent: Intent?) {
+        val kind = intent?.getStringExtra(EXTRA_OPEN) ?: return
+        intent.removeExtra(EXTRA_OPEN)   // handle once, not again on rotation
+        setIntent(intent)
+        vm.openFromReminder(kind)
+    }
+
+    companion object {
+        /** Set on a reminder notification's tap: which reminder it was. */
+        const val EXTRA_OPEN = "open_reminder"
     }
 
     override fun onResume() {

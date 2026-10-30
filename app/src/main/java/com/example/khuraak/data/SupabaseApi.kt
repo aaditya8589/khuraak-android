@@ -91,6 +91,10 @@ class SupabaseApi(context: Context) {
         request("DELETE", "/rest/v1/$table?$filter", null, prefer = "return=minimal")
     }
 
+    /** Calls a Supabase Edge Function as the signed-in user. */
+    fun invokeFunction(name: String, body: JSONObject): JSONObject =
+        request("POST", "/functions/v1/$name", body) as? JSONObject ?: JSONObject()
+
     fun select(table: String, query: String): JSONArray =
         request("GET", "/rest/v1/$table?$query", null) as JSONArray
 

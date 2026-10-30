@@ -33,6 +33,7 @@ fun TargetsScreen(
     targets: com.example.khuraak.domain.Targets,
     adaptive: Boolean,
     onEdit: () -> Unit,
+    onReminders: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -118,6 +119,9 @@ fun TargetsScreen(
             color = colors.onBackground.copy(alpha = 0.6f),
         )
 
+        OutlinedButton(onClick = onReminders, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+            Text("Meal and weigh-in reminders")
+        }
         OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth().height(50.dp)) {
             Text("Edit my details")
         }
