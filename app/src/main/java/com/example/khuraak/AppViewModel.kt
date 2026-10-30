@@ -62,6 +62,7 @@ sealed interface Screen {
     data object Cart : Screen
     data object Reminders : Screen
     data object Chat : Screen
+    data object Supplements : Screen
     data class WeekReport(val weekStart: java.time.LocalDate, val fromToday: Boolean = false) : Screen
 }
 
@@ -87,6 +88,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val weightStore = WeightStore(app)
     private val mealStore = MealStore(app)
     private val waterStore = com.example.khuraak.data.WaterStore(app)
+    private val supplementStore = com.example.khuraak.data.SupplementStore(app)
     private val reminderStore = com.example.khuraak.data.ReminderStore(app)
     private val recipeLibrary = com.example.khuraak.data.RecipeRepository(app)
     private val recipeAi = com.example.khuraak.data.RecipeAi(api)
@@ -184,6 +186,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             entries = logStore.load(today)
             yesterday = logStore.load(today.minusDays(1))
             waterMl = waterStore.get(today)
+            supplementsTaken = supplementStore.taken(today)
             syncNow()
         }
     }
@@ -329,11 +332,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshDay()
         val k = runCatching { com.example.khuraak.domain.ReminderKind.valueOf(kind) }.getOrNull() ?: return
         val slot = k.slot
-        if (slot != null) {
-            screen = Screen.AddFood(slot)
-        } else {
-            screen = Screen.Today
-            askWeight = true
+        when {
+            slot != null -> screen = Screen.AddFood(slot)
+            k == com.example.khuraak.domain.ReminderKind.WEIGH_IN -> { screen = Screen.Today; askWeight = true }
+            else -> screen = Screen.Today          // supplements: tick them on Today
         }
     }
 
@@ -452,8 +454,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun weekReport(weekStart: LocalDate): com.example.khuraak.domain.WeekReport? {
         val p = profile ?: return null
         val t = targets ?: return null
-        return WeeklyReports.build(weekStart, logStore.dailyIntakes(weekStart.plusDays(6), 6), trend,
+        val r = WeeklyReports.build(weekStart, logStore.dailyIntakes(weekStart.plusDays(6), 6), trend,
             t.calorieTarget, t.proteinG, p.goal, LocalDate.now())
+        val daily = stack.filter { !it.hasCalories }
+        return r.copy(supplements = daily.map {
+            it.name to com.example.khuraak.domain.Supplements.daysInWeek(it.id, { d -> supplementStore.taken(d) }, weekStart)
+        })
     }
 
     /** Last week's report for the Today card: Monday and Tuesday, until opened. */
@@ -518,6 +524,59 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun syncMeals() {
         try { sync.pushMeals(mealStore); sync.pullMeals(mealStore) } catch (e: IOException) {}
         try { sync.pushWater(waterStore); sync.pullWater(waterStore) } catch (e: IOException) {}
+    }
+
+    // ---------- supplements ----------
+
+    var stack: List<com.example.khuraak.domain.StackItem> by mutableStateOf(supplementStore.stack())
+        private set
+    var supplementsTaken: Set<String> by mutableStateOf(supplementStore.taken(LocalDate.now()))
+        private set
+    var supplementPrompt: Boolean by mutableStateOf(!supplementStore.setUp())
+        private set
+
+    fun showSupplements() {
+        supplementStore.dismissPrompt(); supplementPrompt = false
+        screen = Screen.Supplements
+    }
+
+    fun dismissSupplementPrompt() { supplementStore.dismissPrompt(); supplementPrompt = false }
+
+    fun saveStack(items: List<com.example.khuraak.domain.StackItem>) {
+        stack = items
+        supplementStore.saveStack(items)
+    }
+
+    /** Streak of days in a row for a daily supplement. */
+    fun supplementStreak(id: String): Int =
+        com.example.khuraak.domain.Supplements.streak(id, { supplementStore.taken(it) }, LocalDate.now())
+
+    fun toggleSupplement(id: String) {
+        refreshDay()
+        val on = id !in supplementsTaken
+        supplementStore.setTaken(date, id, on)
+        supplementsTaken = supplementStore.taken(date)
+    }
+
+    /** Servings of a caloric supplement logged today. */
+    fun servingsToday(item: com.example.khuraak.domain.StackItem): Double =
+        com.example.khuraak.domain.Supplements.servingsToday(item, entries)
+
+    /** One scoop of whey / gainer: logged as food so it counts toward today's calories and protein. */
+    fun addServing(item: com.example.khuraak.domain.StackItem) {
+        refreshDay()
+        if (!item.hasCalories) return
+        val slot = com.example.khuraak.domain.ChatSlots.forHour(java.time.LocalTime.now().hour)
+        entries = entries + com.example.khuraak.domain.Supplements.entry(item, 1.0, slot, UUID.randomUUID().toString())
+        logStore.save(date, entries)
+        logStore.markDirty(date)
+        syncNow()
+    }
+
+    /** Undo the last scoop logged today. */
+    fun removeServing(item: com.example.khuraak.domain.StackItem) {
+        val last = entries.lastOrNull { it.dishId == item.dishId } ?: return
+        removeEntry(last.id)
     }
 
     // ---------- water ----------

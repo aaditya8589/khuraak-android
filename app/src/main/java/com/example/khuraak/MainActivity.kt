@@ -83,6 +83,16 @@ class MainActivity : ComponentActivity() {
                                 waterCustom = vm.waterCustomGoal != null,
                                 onWater = vm::addWater,
                                 onWaterGoal = vm::setWaterGoal,
+                                stack = vm.stack,
+                                supplementsTaken = vm.supplementsTaken,
+                                supplementServings = vm::servingsToday,
+                                supplementStreak = vm::supplementStreak,
+                                onAddServing = vm::addServing,
+                                onRemoveServing = vm::removeServing,
+                                onToggleSupplement = vm::toggleSupplement,
+                                onSupplements = vm::showSupplements,
+                                supplementPrompt = vm.supplementPrompt,
+                                onDismissSupplementPrompt = vm::dismissSupplementPrompt,
                                 onWeightAsked = vm::weightAsked,
                                 modifier = content,
                             )
@@ -181,6 +191,14 @@ class MainActivity : ComponentActivity() {
                             modifier = content,
                         )
 
+                        Screen.Supplements -> com.example.khuraak.ui.supplements.SupplementsScreen(
+                            stack = vm.stack,
+                            onChange = vm::saveStack,
+                            onReminders = vm::showReminders,
+                            onBack = vm::showToday,
+                            modifier = content,
+                        )
+
                         Screen.Reminders -> RemindersScreen(
                             settings = vm.reminders,
                             onChange = vm::saveReminders,
@@ -195,6 +213,7 @@ class MainActivity : ComponentActivity() {
                                 adaptive = vm.maintenanceOverride != null,
                                 onEdit = vm::editProfile,
                                 onReminders = vm::showReminders,
+                                onSupplements = vm::showSupplements,
                                 onBack = vm::showToday,
                                 modifier = content,
                             )

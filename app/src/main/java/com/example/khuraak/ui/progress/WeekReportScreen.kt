@@ -79,6 +79,10 @@ fun WeekReportScreen(
                 else -> "Up %.1f kg".format(it)
             }
         } ?: "–", if (report.weightChangeKg == null) "Weigh in a few times a week to see this." else "Change in your smoothed trend weight.")
+        if (report.supplements.isNotEmpty()) {
+            Stat("Supplements", report.supplements.joinToString(" · ") { (n, d) -> "${n.substringBefore(" (")} $d/$elapsed" },
+                "Days you ticked each daily supplement.")
+        }
         report.bestDay?.let {
             Stat("Best day", it.format(DateTimeFormatter.ofPattern("EEEE, d MMM")),
                 "Protein reached and calories closest to target.")

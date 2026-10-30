@@ -84,6 +84,16 @@ fun TodayScreen(
     waterCustom: Boolean,
     onWater: (Int) -> Unit,
     onWaterGoal: (Int?) -> Unit,
+    stack: List<com.example.khuraak.domain.StackItem>,
+    supplementsTaken: Set<String>,
+    supplementServings: (com.example.khuraak.domain.StackItem) -> Double,
+    supplementStreak: (String) -> Int,
+    onAddServing: (com.example.khuraak.domain.StackItem) -> Unit,
+    onRemoveServing: (com.example.khuraak.domain.StackItem) -> Unit,
+    onToggleSupplement: (String) -> Unit,
+    onSupplements: () -> Unit,
+    supplementPrompt: Boolean,
+    onDismissSupplementPrompt: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var editing by remember { mutableStateOf<LogEntry?>(null) }
@@ -200,6 +210,13 @@ fun TodayScreen(
 
         WaterCard(waterMl, waterGoalMl, waterSuggestedMl, waterCustom, onWater, onWaterGoal,
             dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+        if (stack.isNotEmpty()) {
+            com.example.khuraak.ui.supplements.SupplementsCard(stack, supplementsTaken, supplementServings, supplementStreak,
+                onAddServing, onRemoveServing, onToggleSupplement, onSupplements)
+        } else if (supplementPrompt && entries.isNotEmpty()) {
+            com.example.khuraak.ui.supplements.SupplementsPrompt(onSupplements, onDismissSupplementPrompt)
+        }
 
         WeightCard(trend, onLogWeight, onProgress, ask = askWeight, onAsked = onWeightAsked)
 

@@ -95,20 +95,24 @@ fun RemindersScreen(
                     Column(Modifier.weight(1f)) {
                         Text(kind.label, style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
                         Text(
-                            if (kind == ReminderKind.WEIGH_IN) "If you haven't weighed in yet" else "If it's not logged yet",
+                            when (kind) {
+                                ReminderKind.WEIGH_IN -> "If you haven't weighed in yet"
+                                ReminderKind.SUPPLEMENTS -> "If creatine or other daily ones aren't ticked"
+                                else -> "If it's not logged yet"
+                            },
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant.copy(alpha = 0.65f),
                         )
                     }
                     TextButton(enabled = t != null, onClick = {
-                        val cur = t ?: ReminderSettings.DEFAULT_TIMES.getValue(kind)!!
+                        val cur = t ?: ReminderSettings.suggested(kind)
                         TimePickerDialog(context, { _, h, m ->
                             onChange(settings.copy(times = settings.times + (kind to LocalTime.of(h, m))))
                         }, cur.hour, cur.minute, false).show()
                     }) {
-                        Text((t ?: ReminderSettings.DEFAULT_TIMES.getValue(kind)!!).format(TIME).lowercase())
+                        Text((t ?: ReminderSettings.suggested(kind)).format(TIME).lowercase())
                     }
                     Switch(checked = t != null, onCheckedChange = { on ->
-                        val newTime = if (on) ReminderSettings.DEFAULT_TIMES.getValue(kind) else null
+                        val newTime = if (on) ReminderSettings.suggested(kind) else null
                         onChange(settings.copy(times = settings.times + (kind to newTime)))
                     })
                 }

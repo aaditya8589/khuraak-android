@@ -34,6 +34,7 @@ fun TargetsScreen(
     adaptive: Boolean,
     onEdit: () -> Unit,
     onReminders: () -> Unit,
+    onSupplements: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -127,6 +128,9 @@ fun TargetsScreen(
 
         OutlinedButton(onClick = onReminders, modifier = Modifier.fillMaxWidth().height(50.dp)) {
             Text("Meal and weigh-in reminders")
+        }
+        OutlinedButton(onClick = onSupplements, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+            Text("My supplements")
         }
         OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth().height(50.dp)) {
             Text("Edit my details")

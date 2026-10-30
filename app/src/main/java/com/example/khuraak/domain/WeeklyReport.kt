@@ -21,6 +21,8 @@ data class WeekReport(
     val weightChangeKg: Double?,
     val bestDay: LocalDate?,
     val tip: String,
+    /** Daily supplements: name to days taken this week. */
+    val supplements: List<Pair<String, Int>> = emptyList(),
 ) {
     val weekEnd: LocalDate get() = weekStart.plusDays(6)
 }

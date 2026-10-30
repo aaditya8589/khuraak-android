@@ -16,6 +16,7 @@ import com.example.khuraak.data.LogStore
 import com.example.khuraak.data.ProfileStore
 import com.example.khuraak.data.ReminderStore
 import com.example.khuraak.data.WeightStore
+import com.example.khuraak.data.SupplementStore
 import com.example.khuraak.domain.ReminderKind
 import com.example.khuraak.domain.Reminders
 import java.time.LocalDate
@@ -36,7 +37,9 @@ class ReminderReceiver : BroadcastReceiver() {
         val today = LocalDate.now()
         val logged = LogStore(context).load(today).map { it.slot }.toSet()
         val weighed = WeightStore(context).all().any { it.date == today }
-        if (!Reminders.shouldNotify(kind, logged, weighed)) return
+        val supplements = SupplementStore(context)
+        val pending = com.example.khuraak.domain.Supplements.pending(supplements.stack(), supplements.taken(today)).map { it.name }
+        if (!Reminders.shouldNotify(kind, logged, weighed, pending)) return
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -50,8 +53,8 @@ class ReminderReceiver : BroadcastReceiver() {
         val n = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_khuraak)
             .setContentTitle(Reminders.title(kind))
-            .setContentText(Reminders.body(kind))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(Reminders.body(kind)))
+            .setContentText(Reminders.body(kind, pending))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(Reminders.body(kind, pending)))
             .setContentIntent(tap)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

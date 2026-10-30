@@ -8,6 +8,8 @@ enum class ReminderKind(val label: String, val slot: MealSlot?) {
     BREAKFAST("Breakfast", MealSlot.BREAKFAST),
     LUNCH("Lunch", MealSlot.LUNCH),
     DINNER("Dinner", MealSlot.DINNER),
+    /** Off by default; for creatine and other daily supplements not ticked yet. */
+    SUPPLEMENTS("Supplements", null),
 }
 
 /** When to remind. A null time means that reminder is off. */
@@ -18,6 +20,9 @@ data class ReminderSettings(
     fun time(kind: ReminderKind): LocalTime? = times[kind]
 
     companion object {
+        /** Time a reminder gets when the user switches it on. */
+        fun suggested(kind: ReminderKind): LocalTime = DEFAULT_TIMES[kind] ?: LocalTime.of(21, 0)
+
         val DEFAULT_TIMES = mapOf(
             ReminderKind.WEIGH_IN to LocalTime.of(8, 0),
             ReminderKind.BREAKFAST to LocalTime.of(10, 0),
@@ -40,19 +45,27 @@ object Reminders {
     }
 
     /** Remind only when it's still needed: the meal isn't logged, or there's no weigh-in today. */
-    fun shouldNotify(kind: ReminderKind, loggedSlots: Set<MealSlot>, weighedToday: Boolean): Boolean =
-        when (val slot = kind.slot) {
-            null -> !weighedToday
-            else -> slot !in loggedSlots
-        }
+    fun shouldNotify(
+        kind: ReminderKind,
+        loggedSlots: Set<MealSlot>,
+        weighedToday: Boolean,
+        supplementsPending: List<String> = emptyList(),
+    ): Boolean = when (kind) {
+        ReminderKind.WEIGH_IN -> !weighedToday
+        ReminderKind.SUPPLEMENTS -> supplementsPending.isNotEmpty()
+        else -> kind.slot !in loggedSlots
+    }
 
     fun title(kind: ReminderKind): String = when (kind) {
         ReminderKind.WEIGH_IN -> "Quick weigh-in?"
+        ReminderKind.SUPPLEMENTS -> "Supplements today?"
         else -> "${kind.label} not logged yet"
     }
 
-    fun body(kind: ReminderKind): String = when (kind) {
+    fun body(kind: ReminderKind, pending: List<String> = emptyList()): String = when (kind) {
         ReminderKind.WEIGH_IN -> "Before breakfast is best. One number a day keeps your trend accurate."
+        ReminderKind.SUPPLEMENTS -> "Not ticked yet: ${pending.joinToString(", ").ifEmpty { "your daily supplements" }}. " +
+            "Tap to tick them and keep your streak."
         else -> "Tap to add it. Ate the same as yesterday? \"Same again\" is one tap."
     }
 }
